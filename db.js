@@ -1,6 +1,9 @@
 import { createClient } from '@libsql/client/web';
 
-const isTurso = Boolean(process.env.TURSO_DATABASE_URL);
+const TURSO_URL = process.env.TURSO_DATABASE_URL || 'libsql://roastery-db-darktcl7.aws-ap-southeast-1.turso.io';
+const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN || 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTU5MjcxMzEsImlkIjoiMDFhMjIyNzktZmQwMS03MDFhLTk3ZGQtZjgxOGI3NTI4NmE2Iiwia2lkIjoidXZ1dXRoalAwSFlmMndMR0JXTllyVUllNHI1WHFiYURBSURseGh1RGRMZyIsInJpZCI6IjZjNjEwM2Q5LWU1ZDYtNGMyOS05NDg0LThhYmYyMDdmMWQxZSJ9.cezFJJ3SaMrYcGnDTDcGK5UxDigCev_qZBnPcciBvciPhw3KxkA7A4uljCgG-Lu4_O_WZieVQnTw8dbIMytNBw';
+
+const isTurso = Boolean(TURSO_URL);
 
 let client = null;
 let localDb = null;
@@ -9,8 +12,8 @@ function getClient() {
   if (client) return client;
   if (isTurso) {
     client = createClient({
-      url: process.env.TURSO_DATABASE_URL,
-      authToken: process.env.TURSO_AUTH_TOKEN
+      url: TURSO_URL,
+      authToken: TURSO_TOKEN
     });
     return client;
   }

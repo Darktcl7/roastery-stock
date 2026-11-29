@@ -2,7 +2,6 @@
   "name": "roastery-stock-system",
   "version": "1.0.0",
   "description": "Sistem Manajemen Stok Roastery Kopi, Susut Roasting, Blending Resep, dan Integrasi POS Otomatis",
-  "main": "server.js",
   "type": "module",
   "scripts": {
     "start": "node server.js"
@@ -20,3 +19,4 @@
     "@libsql/client": "^0.18.0"
   }
 }
+
