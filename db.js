@@ -1,4 +1,4 @@
-import { createClient } from '@libsql/client';
+import { createClient } from '@libsql/client/web';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
