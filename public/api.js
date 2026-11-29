@@ -7,7 +7,14 @@ const API = {
     };
     if (body) opts.body = JSON.stringify(body);
     const res = await fetch(endpoint, opts);
-    const data = await res.json();
+    const text = await res.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      console.error('Server returned non-JSON:', text);
+      throw new Error(`Server Error (${res.status}): Terjadi kendala rute atau serverless belum aktif.`);
+    }
     if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan pada server');
     return data;
   },
