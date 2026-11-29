@@ -6,6 +6,7 @@ import { posService } from './services/posService.js';
 import { reportService } from './services/reportService.js';
 import { cafeTransferService } from './services/cafeTransferService.js';
 import { directSaleService } from './services/directSaleService.js';
+import { alertService } from './services/alertService.js';
 
 function sendJson(res, code, data) {
   res.writeHead(code, {
@@ -117,6 +118,18 @@ export async function handleApiRequest(req, res) {
       const src = pathname.includes('webhook') ? 'POS Webhook Kasir' : (body.source || 'POS Simulator');
       return sendJson(res, 200, await posService.processWebhookPayload(body, src));
     }
+    // 8. Alert & Notifikasi Stok Menipis
+    if (pathname === '/api/alerts/low-stock' && req.method === 'GET') {
+      return sendJson(res, 200, await alertService.checkLowStock());
+    }
+    if (pathname === '/api/alerts/settings' && req.method === 'GET') {
+      return sendJson(res, 200, await alertService.getSettings());
+    }
+    if (pathname === '/api/alerts/settings' && req.method === 'POST') {
+      const body = await parseBody(req);
+      return sendJson(res, 200, await alertService.updateSettings(body));
+    }
+
     if (pathname === '/api/reset-database' && req.method === 'POST') {
       await db.exec(`
         DELETE FROM direct_sales;

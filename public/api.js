@@ -38,6 +38,10 @@ const API = {
   getDirectSales: () => API.req('/api/direct-sales'),
   saveDirectSale: (data) => API.req('/api/direct-sales', 'POST', data),
 
+  getAlerts: () => API.req('/api/alerts/low-stock'),
+  getAlertSettings: () => API.req('/api/alerts/settings'),
+  saveAlertSettings: (data) => API.req('/api/alerts/settings', 'POST', data),
+
   resetDatabase: () => API.req('/api/reset-database', 'POST', {})
 };
 

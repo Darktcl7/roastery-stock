@@ -24,6 +24,10 @@ function openModal(id, ctx = null) {
   } else if (id === 'modal-new-product') {
     container.innerHTML = getNewProductModalHtml();
     initNewProductBeanSelects();
+  } else if (id === 'modal-stock-alert') {
+    container.innerHTML = getStockAlertModalHtml();
+  } else if (id === 'modal-alert-settings') {
+    container.innerHTML = getAlertSettingsModalHtml();
   }
 }
 
@@ -1158,6 +1162,160 @@ async function submitDirectSale(e) {
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'Gagal Transaksi', text: err.message });
   }
+
+// ==================== MODAL POP-UP PERINGATAN STOK MENIPIS ====================
+function getStockAlertModalHtml() {
+  const alertData = window.state.alertData || {};
+  const lowList = alertData.low_beans || [];
+  const settings = alertData.settings || {};
+  const wa = settings.whatsapp_number ? settings.whatsapp_number.replace(/[^0-9]/g, '') : '';
+  const email = settings.alert_email || '';
+
+  let waMsg = `*PERINGATAN STOK GREEN BEAN ROASTERY*%0A`;
+  waMsg += `Halo, stok biji mentah berikut sudah di bawah batas aman (${settings.min_green_bean_kg || 5} Kg):%0A%0A`;
+  lowList.forEach((b, idx) => {
+    waMsg += `${idx+1}. *${encodeURIComponent(b.nama_kopi)}* (${b.jenis}) - Sisa: *${b.stok_kg} Kg*%0A`;
+  });
+  waMsg += `%0AMohon segera jadwalkan pembelian ulang ke supplier.`;
+
+  const waLink = wa ? `https://wa.me/${wa}?text=${waMsg}` : `https://wa.me/?text=${waMsg}`;
+  const mailLink = `mailto:${email}?subject=${encodeURIComponent('Peringatan Stok Green Bean Menipis')}&body=${waMsg.replace(/%0A/g, '%0D%0A')}`;
+
+  return `
+    <div class="modal-backdrop" onclick="if(event.target === this) closeModal()">
+      <div class="modal-box p-6 border-2 border-red-500">
+        <div class="flex justify-between items-center mb-4 pb-2 border-b">
+          <h3 class="text-lg font-bold text-red-600 flex items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation animate-bounce"></i> Peringatan Stok Menipis!
+          </h3>
+          <button onclick="closeModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+        </div>
+
+        <p class="text-xs text-stone-600 mb-3">
+          Terdapat <strong>${lowList.length}</strong> jenis Green Bean yang stoknya berada di bawah batas aman (<strong>&le; ${settings.min_green_bean_kg || 5} Kg</strong>):
+        </p>
+
+        <div class="space-y-2 mb-4 max-h-56 overflow-y-auto">
+          ${lowList.map(b => `
+            <div class="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between">
+              <div>
+                <h4 class="font-bold text-sm text-stone-900">${b.nama_kopi}</h4>
+                <p class="text-xs text-stone-500">${b.jenis} • Origin: ${b.origin || '-'}</p>
+              </div>
+              <div class="text-right">
+                <span class="text-base font-black text-red-600">${b.stok_kg} Kg</span>
+                <p class="text-[10px] text-red-500 font-semibold">&lt; ${b.threshold_kg} Kg</p>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-stone-200">
+          <label class="block text-xs font-bold text-stone-700 uppercase">Kirim Notifikasi Peringatan:</label>
+          <div class="grid grid-cols-2 gap-2">
+            <a href="${waLink}" target="_blank" class="p-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow">
+              <i class="fa-brands fa-whatsapp text-sm"></i> Kirim WhatsApp
+            </a>
+            <a href="${mailLink}" class="p-2.5 bg-stone-800 hover:bg-stone-700 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow">
+              <i class="fa-solid fa-envelope text-sm"></i> Kirim Email
+            </a>
+          </div>
+        </div>
+
+        <div class="pt-4 flex justify-between items-center">
+          <button type="button" onclick="closeModal(); openModal('modal-alert-settings')" class="text-xs text-stone-500 hover:text-stone-800 underline">
+            <i class="fa-solid fa-gear"></i> Atur Batas Kg & Nomor WA
+          </button>
+          <button type="button" onclick="closeModal()" class="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-800 font-semibold rounded-lg text-xs">
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
 }
+
+// ==================== MODAL PENGATURAN NOTIFIKASI ====================
+function getAlertSettingsModalHtml() {
+  const alertData = window.state.alertData || {};
+  const settings = alertData.settings || {};
+
+  return `
+    <div class="modal-backdrop" onclick="if(event.target === this) closeModal()">
+      <div class="modal-box p-6">
+        <div class="flex justify-between items-center mb-4 pb-2 border-b">
+          <h3 class="text-lg font-bold text-stone-900 flex items-center gap-2">
+            <i class="fa-solid fa-bell text-amber-600"></i> Pengaturan Notifikasi & Alert
+          </h3>
+          <button onclick="closeModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+        </div>
+
+        <form onsubmit="submitAlertSettings(event)" class="space-y-4 text-sm">
+          <div>
+            <label class="block font-medium mb-1">Batas Minimum Stok Green Bean (Kg) <span class="text-red-500">*</span></label>
+            <input type="number" step="0.5" id="alert-min-kg" value="${settings.min_green_bean_kg || 5.0}" required class="w-full border rounded-lg p-2.5 font-bold">
+            <p class="text-[11px] text-stone-400 mt-1">Sistem otomatis memunculkan peringatan jika stok biji mentah &le; nilai ini.</p>
+          </div>
+
+          <div>
+            <label class="block font-medium mb-1">Nomor WhatsApp Pengelola (Format: 628xxx)</label>
+            <input type="text" id="alert-wa" placeholder="contoh: 6281234567890" value="${settings.whatsapp_number || ''}" class="w-full border rounded-lg p-2.5 font-mono">
+            <p class="text-[11px] text-stone-400 mt-1">Gunakan format internasional tanpa tanda + (misal 62812...)</p>
+          </div>
+
+          <div>
+            <label class="block font-medium mb-1">Email Penerima Peringatan</label>
+            <input type="email" id="alert-email" placeholder="owner@roastery.com" value="${settings.alert_email || ''}" class="w-full border rounded-lg p-2.5">
+          </div>
+
+          <div class="p-3 bg-stone-50 border rounded-lg flex items-center justify-between">
+            <div>
+              <span class="font-bold text-stone-800 text-xs block">Push Notifikasi di Layar HP</span>
+              <span class="text-[11px] text-stone-500">Izin browser push notification</span>
+            </div>
+            <button type="button" onclick="requestBrowserNotificationPermission()" class="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded text-xs font-bold">
+              Aktifkan Izin
+            </button>
+          </div>
+
+          <div class="pt-3 flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-lg hover:bg-stone-100 text-stone-600">Batal</button>
+            <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg shadow">Simpan Pengaturan</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+async function requestBrowserNotificationPermission() {
+  if (!('Notification' in window)) {
+    Swal.fire('Info', 'Browser ini belum mendukung Push Notification.', 'info');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') {
+    Swal.fire('Aktif!', 'Izin notifikasi browser di smartphone/laptop berhasil diaktifkan!', 'success');
+  } else {
+    Swal.fire('Ditolak', 'Izin notifikasi belum diizinkan oleh browser Anda.', 'warning');
+  }
+}
+
+async function submitAlertSettings(e) {
+  e.preventDefault();
+  try {
+    const min_green_bean_kg = parseFloat(document.getElementById('alert-min-kg').value);
+    const whatsapp_number = document.getElementById('alert-wa').value;
+    const alert_email = document.getElementById('alert-email').value;
+
+    await API.saveAlertSettings({ min_green_bean_kg, whatsapp_number, alert_email, enable_browser_push: 1 });
+    Swal.fire({ icon: 'success', title: 'Tersimpan!', text: 'Batas alert dan kontak notifikasi berhasil diperbarui.' });
+    closeModal();
+    await window.refreshAppData();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  }
+}
+
 
 

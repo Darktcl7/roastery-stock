@@ -45,6 +45,10 @@
           <button onclick="openModal('modal-direct-sale')" class="bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
             <i class="fa-solid fa-cart-shopping"></i> Jual
           </button>
+          <button onclick="openModal('modal-stock-alert')" class="relative bg-stone-800 hover:bg-stone-700 text-amber-400 text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Peringatan Stok">
+            <i class="fa-solid fa-bell"></i>
+            <span class="alert-count-badge hidden absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-pulse">0</span>
+          </button>
           <button onclick="confirmResetDatabase()" class="bg-stone-800 hover:bg-red-700 text-stone-300 hover:text-white text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Reset Database">
             <i class="fa-solid fa-trash-can"></i>
           </button>
@@ -52,6 +56,10 @@
 
         <!-- Mobile Header Quick Trigger -->
         <div class="flex items-center gap-1.5 lg:hidden">
+          <button onclick="openModal('modal-stock-alert')" class="relative bg-stone-800 text-amber-400 text-xs p-2 rounded-lg border border-stone-700">
+            <i class="fa-solid fa-bell"></i>
+            <span class="alert-count-badge hidden absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-pulse">0</span>
+          </button>
           <button onclick="toggleMobileActions()" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow">
             <i class="fa-solid fa-bolt"></i> Menu Cepat
           </button>

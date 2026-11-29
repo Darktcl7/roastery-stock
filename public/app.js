@@ -13,12 +13,13 @@ window.state = {
   posLogs: [],
   unmappedPos: [],
   mutations: [],
-  mutationFilter: ''
+  mutationFilter: '',
+  alertData: { count: 0, has_alert: false, low_beans: [], settings: {} }
 };
 
 async function loadAllData() {
   try {
-    const [stats, rawBeans, purchases, roastedBeans, roastLogs, products, packingLogs, cafeTransfers, directSales, mutations] = await Promise.all([
+    const [stats, rawBeans, purchases, roastedBeans, roastLogs, products, packingLogs, cafeTransfers, directSales, alertData, mutations] = await Promise.all([
       API.getStats(),
       API.getRawBeans(),
       API.getPurchases(),
@@ -28,6 +29,7 @@ async function loadAllData() {
       API.getPackingLogs(),
       API.getCafeTransfers(),
       API.getDirectSales(),
+      API.getAlerts().catch(() => ({ count: 0, has_alert: false, low_beans: [], settings: {} })),
       API.getMutations(window.state.mutationFilter)
     ]);
 
@@ -40,10 +42,52 @@ async function loadAllData() {
     window.state.packingLogs = packingLogs;
     window.state.cafeTransfers = cafeTransfers;
     window.state.directSales = directSales;
+    window.state.alertData = alertData;
     window.state.mutations = mutations;
+
+    // Trigger Mobile Pop-up / Browser Notification jika ada stok menipis
+    checkAndTriggerStockAlerts(alertData);
   } catch (err) {
     console.error('Gagal memuat data:', err);
   }
+}
+
+let lastAlertCheckTime = 0;
+function checkAndTriggerStockAlerts(alertData) {
+  if (!alertData || !alertData.has_alert || alertData.low_beans.length === 0) {
+    updateNotificationBadge(0);
+    return;
+  }
+
+  updateNotificationBadge(alertData.count);
+
+  // Batasi agar pop-up tidak spam setiap detik (interval min 5 menit)
+  const now = Date.now();
+  if (now - lastAlertCheckTime > 300000) {
+    lastAlertCheckTime = now;
+    
+    // Web Notification API (Browser push notification di HP)
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification('⚠️ Peringatan Stok Green Bean Menipis!', {
+          body: `Ada ${alertData.count} jenis biji mentah berada di bawah batas minimum ${alertData.settings.min_green_bean_kg || 5} Kg!`,
+          icon: 'https://cdn-icons-png.flaticon.com/512/561/561611.png'
+        });
+      } catch (e) {}
+    }
+  }
+}
+
+function updateNotificationBadge(count) {
+  const badges = document.querySelectorAll('.alert-count-badge');
+  badges.forEach(b => {
+    if (count > 0) {
+      b.classList.remove('hidden');
+      b.innerText = count;
+    } else {
+      b.classList.add('hidden');
+    }
+  });
 }
 
 function renderActiveView() {

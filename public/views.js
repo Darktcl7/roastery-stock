@@ -74,6 +74,26 @@ const Views = {
           </div>
         </div>
 
+        <!-- Alert Banner Real-time jika Stok Green Bean Menipis -->
+        ${(window.state.alertData && window.state.alertData.has_alert) ? `
+          <div class="p-3.5 bg-red-50 border-2 border-red-300 rounded-xl text-red-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-sm animate-pulse">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center flex-shrink-0">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+              </div>
+              <div>
+                <h4 class="font-bold text-xs sm:text-sm text-red-700">Peringatan: ${window.state.alertData.count} Stok Green Bean Menipis!</h4>
+                <p class="text-[11px] text-red-600">Ada biji mentah &le; ${window.state.alertData.settings.min_green_bean_kg || 5} Kg. Segera hubungi supplier.</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 w-full sm:w-auto">
+              <button onclick="openModal('modal-stock-alert')" class="flex-1 sm:flex-initial px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold whitespace-nowrap shadow">
+                <i class="fa-brands fa-whatsapp mr-1"></i> Buka Alert & WA
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div onclick="openModal('modal-raw-purchase')" class="card-roastery p-3.5 hover:border-emerald-500 transition cursor-pointer text-center">
             <div class="w-9 h-9 mx-auto rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-base mb-1.5"><i class="fa-solid fa-leaf"></i></div>

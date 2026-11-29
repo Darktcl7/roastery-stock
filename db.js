@@ -230,6 +230,19 @@ export async function initDatabase() {
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
       FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
     );
+
+    -- 8. Pengaturan Alert & Kontak Notifikasi Roastery
+    CREATE TABLE IF NOT EXISTS alert_settings (
+      id INTEGER PRIMARY KEY DEFAULT 1,
+      min_green_bean_kg REAL NOT NULL DEFAULT 5.0,
+      whatsapp_number TEXT DEFAULT '',
+      alert_email TEXT DEFAULT '',
+      enable_browser_push INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
+    INSERT OR IGNORE INTO alert_settings (id, min_green_bean_kg, whatsapp_number, alert_email, enable_browser_push)
+    VALUES (1, 5.0, '', '', 1);
   `);
   initialized = true;
 }
