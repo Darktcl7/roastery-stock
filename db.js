@@ -1,9 +1,4 @@
 import { createClient } from '@libsql/client/web';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const isTurso = Boolean(process.env.TURSO_DATABASE_URL);
 
@@ -16,8 +11,10 @@ if (isTurso) {
     authToken: process.env.TURSO_AUTH_TOKEN
   });
 } else {
+  // Hanya import node:sqlite saat di lokal (non-Vercel)
   const { DatabaseSync } = await import('node:sqlite');
-  const dbPath = path.join(__dirname, 'roastery.db');
+  const path = await import('node:path');
+  const dbPath = path.join(process.cwd(), 'roastery.db');
   localDb = new DatabaseSync(dbPath);
   localDb.exec(`
     PRAGMA journal_mode = WAL;
