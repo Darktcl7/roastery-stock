@@ -1,0 +1,122 @@
+import { db } from '../db.js';
+
+export const roastingService = {
+  async getRoastedBeans() {
+    return await db.query('SELECT * FROM roasted_beans ORDER BY nama_kopi ASC');
+  },
+
+  async getRoastingLogs() {
+    return await db.query(`
+      SELECT l.*, raw.nama_kopi as nama_raw, rst.nama_kopi as nama_roasted
+      FROM roasting_logs l
+      JOIN raw_beans raw ON l.raw_bean_id = raw.id
+      JOIN roasted_beans rst ON l.roasted_bean_id = rst.id
+      ORDER BY l.tanggal DESC, l.id DESC
+      LIMIT 100
+    `);
+  },
+
+  async processRoasting({ raw_bean_id, roasted_bean_id, berat_mentah_gram, berat_matang_gram, roast_level, operator, catatan, tanggal }) {
+    tanggal = tanggal || new Date().toISOString().slice(0, 10);
+    berat_mentah_gram = parseFloat(berat_mentah_gram);
+    berat_matang_gram = parseFloat(berat_matang_gram);
+
+    if (berat_mentah_gram <= 0 || berat_matang_gram <= 0) {
+      throw new Error('Berat mentah dan berat matang harus lebih besar dari 0');
+    }
+    if (berat_matang_gram >= berat_mentah_gram) {
+      throw new Error('Berat matang tidak boleh melebihi atau sama dengan berat mentah (harus ada penyusutan)');
+    }
+
+    const rawBean = await db.get('SELECT * FROM raw_beans WHERE id = ?', [raw_bean_id]);
+    if (!rawBean) throw new Error('Green bean tidak ditemukan');
+    if (rawBean.stok_gram < berat_mentah_gram) {
+      throw new Error(`Stok green bean ${rawBean.nama_kopi} tidak mencukupi! Tersedia: ${(rawBean.stok_gram / 1000).toFixed(2)} Kg, dibutuhkan: ${(berat_mentah_gram / 1000).toFixed(2)} Kg`);
+    }
+
+    let roastedBean = null;
+    if (roasted_bean_id) {
+      roastedBean = await db.get('SELECT * FROM roasted_beans WHERE id = ?', [roasted_bean_id]);
+    }
+    if (!roastedBean) {
+      const defaultName = `Roasted ${rawBean.nama_kopi}`;
+      const found = await db.get('SELECT * FROM roasted_beans WHERE nama_kopi = ?', [defaultName]);
+      if (found) {
+        roastedBean = found;
+      } else {
+        const createRes = await db.run(`
+          INSERT INTO roasted_beans (nama_kopi, jenis, stok_gram, hpp_per_gram)
+          VALUES (?, ?, ?, ?)
+        `, [defaultName, rawBean.jenis, 0, 0]);
+        roastedBean = await db.get('SELECT * FROM roasted_beans WHERE id = ?', [Number(createRes.lastInsertRowid)]);
+      }
+    }
+
+    const berat_susut_gram = berat_mentah_gram - berat_matang_gram;
+    const persen_susut = ((berat_susut_gram) / berat_mentah_gram) * 100;
+
+    const rawHpp = rawBean.hpp_per_gram || 0;
+    const totalCostMentah = berat_mentah_gram * rawHpp;
+    const hpp_matang_batch = berat_matang_gram > 0 ? (totalCostMentah / berat_matang_gram) : 0;
+
+    const oldRoastedStok = roastedBean.stok_gram || 0;
+    const oldRoastedHpp = roastedBean.hpp_per_gram || 0;
+    const newRoastedStok = oldRoastedStok + berat_matang_gram;
+    const newRoastedHpp = newRoastedStok > 0
+      ? ((oldRoastedStok * oldRoastedHpp) + (berat_matang_gram * hpp_matang_batch)) / newRoastedStok
+      : hpp_matang_batch;
+
+    const newRawStok = rawBean.stok_gram - berat_mentah_gram;
+    await db.run("UPDATE raw_beans SET stok_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?", [newRawStok, rawBean.id]);
+
+    await db.run("UPDATE roasted_beans SET stok_gram = ?, hpp_per_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?", [newRoastedStok, newRoastedHpp, roastedBean.id]);
+
+    const batch_no = `ROAST-${Date.now().toString().slice(-8)}`;
+
+    await db.run(`
+      INSERT INTO roasting_logs (batch_no, tanggal, raw_bean_id, roasted_bean_id, berat_mentah_gram, berat_matang_gram, berat_susut_gram, persen_susut, roast_level, operator, catatan, hpp_matang_per_gram)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+      batch_no,
+      tanggal,
+      rawBean.id,
+      roastedBean.id,
+      berat_mentah_gram,
+      berat_matang_gram,
+      berat_susut_gram,
+      parseFloat(persen_susut.toFixed(2)),
+      roast_level || 'Medium-Dark',
+      operator || 'Operator Roastery',
+      catatan || '',
+      parseFloat(hpp_matang_batch.toFixed(2))
+    ]);
+
+    await db.run(`
+      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, ['RAW', rawBean.id, rawBean.nama_kopi, 'ROASTING_OUT', -berat_mentah_gram, 'gram', newRawStok, batch_no, `Batch sangrai susut ${persen_susut.toFixed(1)}%`]);
+
+    await db.run(`
+      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, ['ROASTED', roastedBean.id, roastedBean.nama_kopi, 'ROASTING_IN', berat_matang_gram, 'gram', newRoastedStok, batch_no, `Hasil sangrai batch ${batch_no}`]);
+
+    let status_susut = 'Normal (Ideal 13%-18%)';
+    if (persen_susut < 13) status_susut = 'Rendah (<13% Kurang Matang)';
+    else if (persen_susut > 18) status_susut = 'Tinggi (>18% Terlalu Kering/Dark)';
+
+    return {
+      success: true,
+      batch_no,
+      berat_mentah_gram,
+      berat_matang_gram,
+      berat_susut_gram,
+      persen_susut: parseFloat(persen_susut.toFixed(2)),
+      status_susut,
+      raw_bean_nama: rawBean.nama_kopi,
+      roasted_bean_nama: roastedBean.nama_kopi,
+      hpp_matang_batch: parseFloat(hpp_matang_batch.toFixed(2))
+    };
+  }
+};
+

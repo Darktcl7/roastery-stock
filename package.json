@@ -1,0 +1,22 @@
+{
+  "name": "roastery-stock-system",
+  "version": "1.0.0",
+  "description": "Sistem Manajemen Stok Roastery Kopi, Susut Roasting, Blending Resep, dan Integrasi POS Otomatis",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "coffee",
+    "roastery",
+    "stock",
+    "pos-integration",
+    "inventory"
+  ],
+  "author": "Antigravity",
+  "license": "MIT",
+  "dependencies": {
+    "@libsql/client": "^0.18.0"
+  }
+}

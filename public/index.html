@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Roastery Stock Master - Manajemen Stok & Integrasi POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-stone-100 text-stone-800 min-h-screen flex flex-col font-sans">
+
+  <!-- Header -->
+  <header class="bg-stone-900 text-amber-50 shadow-md sticky top-0 z-40 border-b border-amber-900/40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-600 flex items-center justify-center text-white shadow-lg shadow-amber-600/30">
+          <i class="fa-solid fa-mug-hot text-xl"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            Roastery Stock Master
+            <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">POS Sync</span>
+          </h1>
+          <p class="text-xs text-stone-400">Sistem Stok Biji Kopi, Susut Sangrai & Otomasi Kasir</p>
+        </div>
+      </div>
+
+      <!-- Quick Action Buttons for Operator -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button onclick="openModal('modal-raw-purchase')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+          <i class="fa-solid fa-plus-circle"></i> Biji Masuk
+        </button>
+        <button onclick="openModal('modal-roasting')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+          <i class="fa-solid fa-fire-burner"></i> Catat Roasting
+        </button>
+        <button onclick="openModal('modal-cafe-transfer')" class="bg-orange-600 hover:bg-orange-500 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+          <i class="fa-solid fa-mug-saucer"></i> Isi ke Bar Cafe
+        </button>
+        <button onclick="openModal('modal-packing')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+          <i class="fa-solid fa-box-open"></i> Kemas Produk
+        </button>
+        <button onclick="openModal('modal-direct-sale')" class="bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+          <i class="fa-solid fa-cart-shopping"></i> Jual Produk
+        </button>
+        <button onclick="confirmResetDatabase()" class="bg-stone-800 hover:bg-red-700 text-stone-300 hover:text-white text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Kosongkan Semua Data untuk Mulai dari Nol">
+          <i class="fa-solid fa-trash-can"></i> Reset DB
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="bg-stone-800 border-t border-stone-700/60 px-4 sm:px-6 lg:px-8">
+      <div class="max-w-7xl mx-auto flex space-x-1 sm:space-x-4 overflow-x-auto text-xs sm:text-sm font-medium py-1">
+        <button onclick="switchTab('dashboard')" id="tab-btn-dashboard" class="nav-tab active">
+          <i class="fa-solid fa-chart-pie mr-1.5"></i> Dashboard
+        </button>
+        <button onclick="switchTab('raw')" id="tab-btn-raw" class="nav-tab">
+          <i class="fa-solid fa-leaf mr-1.5 text-emerald-400"></i> 1. Green Bean (Mentah)
+        </button>
+        <button onclick="switchTab('roasted')" id="tab-btn-roasted" class="nav-tab">
+          <i class="fa-solid fa-fire mr-1.5 text-amber-400"></i> 2. Roasting & Susut
+        </button>
+        <button onclick="switchTab('cafe')" id="tab-btn-cafe" class="nav-tab">
+          <i class="fa-solid fa-mug-saucer mr-1.5 text-orange-400"></i> 3. Alokasi ke Cafe
+        </button>
+        <button onclick="switchTab('packing')" id="tab-btn-packing" class="nav-tab">
+          <i class="fa-solid fa-boxes-stacked mr-1.5 text-indigo-400"></i> 4. Packing & Resep
+        </button>
+        <button onclick="switchTab('sales')" id="tab-btn-sales" class="nav-tab">
+          <i class="fa-solid fa-cart-shopping mr-1.5 text-teal-400"></i> 5. Penjualan Langsung
+        </button>
+        <button onclick="switchTab('mutations')" id="tab-btn-mutations" class="nav-tab">
+          <i class="fa-solid fa-clock-rotate-left mr-1.5 text-sky-400"></i> 6. Kartu Stok
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full" id="main-content">
+    <!-- Konten halaman dimuat dinamis oleh app.js -->
+  </main>
+
+  <!-- Modals Container -->
+  <div id="modal-container"></div>
+
+  <!-- Footer -->
+  <footer class="bg-stone-900 text-stone-400 text-xs py-4 border-t border-stone-800 text-center">
+    <p>Roastery Stock Management & Auto-POS Sync • D:\Project AI\roustery</p>
+  </footer>
+
+  <script src="api.js"></script>
+  <script src="modals.js"></script>
+  <script src="views.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
