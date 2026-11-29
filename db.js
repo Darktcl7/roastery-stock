@@ -5,49 +5,62 @@ const isTurso = Boolean(process.env.TURSO_DATABASE_URL);
 let client = null;
 let localDb = null;
 
-if (isTurso) {
-  client = createClient({
-    url: process.env.TURSO_DATABASE_URL,
-    authToken: process.env.TURSO_AUTH_TOKEN
-  });
-} else {
-  // Hanya import node:sqlite saat di lokal (non-Vercel)
-  const { DatabaseSync } = await import('node:sqlite');
-  const path = await import('node:path');
-  const dbPath = path.join(process.cwd(), 'roastery.db');
-  localDb = new DatabaseSync(dbPath);
-  localDb.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
-  `);
+function getClient() {
+  if (client) return client;
+  if (isTurso) {
+    client = createClient({
+      url: process.env.TURSO_DATABASE_URL,
+      authToken: process.env.TURSO_AUTH_TOKEN
+    });
+    return client;
+  }
+  return null;
 }
 
 export const db = {
   isTurso,
 
   async query(sql, args = []) {
-    if (client) {
-      const res = await client.execute({ sql, args });
+    const c = getClient();
+    if (c) {
+      const res = await c.execute({ sql, args });
       return res.rows;
+    }
+    if (!localDb) {
+      const { DatabaseSync } = await import('node:sqlite');
+      const path = await import('node:path');
+      localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
     }
     return localDb.prepare(sql).all(...args);
   },
 
   async get(sql, args = []) {
-    if (client) {
-      const res = await client.execute({ sql, args });
+    const c = getClient();
+    if (c) {
+      const res = await c.execute({ sql, args });
       return res.rows[0] || null;
+    }
+    if (!localDb) {
+      const { DatabaseSync } = await import('node:sqlite');
+      const path = await import('node:path');
+      localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
     }
     return localDb.prepare(sql).get(...args) || null;
   },
 
   async run(sql, args = []) {
-    if (client) {
-      const res = await client.execute({ sql, args });
+    const c = getClient();
+    if (c) {
+      const res = await c.execute({ sql, args });
       return {
         lastInsertRowid: res.lastInsertRowid ? Number(res.lastInsertRowid) : null,
         rowsAffected: res.rowsAffected
       };
+    }
+    if (!localDb) {
+      const { DatabaseSync } = await import('node:sqlite');
+      const path = await import('node:path');
+      localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
     }
     const res = localDb.prepare(sql).run(...args);
     return {
@@ -57,12 +70,19 @@ export const db = {
   },
 
   async exec(sql) {
-    if (client) {
-      return await client.executeMultiple(sql);
+    const c = getClient();
+    if (c) {
+      return await c.executeMultiple(sql);
+    }
+    if (!localDb) {
+      const { DatabaseSync } = await import('node:sqlite');
+      const path = await import('node:path');
+      localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
     }
     return localDb.exec(sql);
   }
 };
+
 
 let initialized = false;
 
