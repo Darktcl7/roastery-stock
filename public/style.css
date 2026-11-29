@@ -100,3 +100,25 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #a8a29e;
 }
+
+/* Mobile optimizations */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (max-width: 640px) {
+  .modal-box {
+    border-radius: 1.25rem !important;
+    padding: 1.25rem !important;
+    max-height: 92vh;
+    margin-bottom: 3.5rem;
+  }
+  .card-roastery {
+    border-radius: 0.85rem;
+  }
+}
+
