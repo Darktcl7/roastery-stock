@@ -11,7 +11,8 @@ echo Membuka aplikasi di browser...
 echo.
 
 start "" "http://localhost:3000"
-node server.js
+node local-server.js
 
 pause
+
 

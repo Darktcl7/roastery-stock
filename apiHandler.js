@@ -52,7 +52,7 @@ export async function handleApiRequest(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   let pathname = url.pathname;
 
-  // Handle Vercel rewrite mapping
+  // Handle Vercel rewrite or slug mapping
   const queryPath = url.searchParams.get('path');
   const matchedPath = req.headers['x-matched-path'] || req.headers['x-invoke-path'];
   if (pathname === '/api/index.js' || pathname === '/api' || pathname === '/api/') {
@@ -61,6 +61,15 @@ export async function handleApiRequest(req, res) {
     } else if (matchedPath) {
       pathname = matchedPath;
     }
+  }
+
+  // Ensure pathname starts with /api
+  if (!pathname.startsWith('/api')) {
+    pathname = `/api${pathname.startsWith('/') ? '' : '/'}${pathname}`;
+  }
+  // Strip trailing slash
+  if (pathname.length > 4 && pathname.endsWith('/')) {
+    pathname = pathname.slice(0, -1);
   }
 
   try {

@@ -4,7 +4,7 @@
   "description": "Sistem Manajemen Stok Roastery Kopi, Susut Roasting, Blending Resep, dan Integrasi POS Otomatis",
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node local-server.js"
   },
   "keywords": [
     "coffee",
