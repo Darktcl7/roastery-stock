@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Roastery Stock Master - Manajemen Stok & Integrasi POS</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>☕</text></svg>">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -112,6 +113,9 @@
         </button>
         <button onclick="switchTab('sales')" id="tab-btn-sales" class="nav-tab">
           <i class="fa-solid fa-cart-shopping mr-1 text-teal-400"></i> Penjualan
+        </button>
+        <button onclick="switchTab('pos')" id="tab-btn-pos" class="nav-tab">
+          <i class="fa-solid fa-cash-register mr-1 text-rose-400"></i> POS Kasir
         </button>
         <button onclick="switchTab('mutations')" id="tab-btn-mutations" class="nav-tab">
           <i class="fa-solid fa-clock-rotate-left mr-1 text-sky-400"></i> Mutasi

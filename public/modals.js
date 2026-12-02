@@ -1162,6 +1162,7 @@ async function submitDirectSale(e) {
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'Gagal Transaksi', text: err.message });
   }
+}
 
 // ==================== MODAL POP-UP PERINGATAN STOK MENIPIS ====================
 function getStockAlertModalHtml() {

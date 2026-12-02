@@ -19,7 +19,7 @@ window.state = {
 
 async function loadAllData() {
   try {
-    const [stats, rawBeans, purchases, roastedBeans, roastLogs, products, packingLogs, cafeTransfers, directSales, alertData, mutations] = await Promise.all([
+    const [stats, rawBeans, purchases, roastedBeans, roastLogs, products, packingLogs, cafeTransfers, directSales, posLogs, unmappedPos, alertData, mutations] = await Promise.all([
       API.getStats(),
       API.getRawBeans(),
       API.getPurchases(),
@@ -29,6 +29,8 @@ async function loadAllData() {
       API.getPackingLogs(),
       API.getCafeTransfers(),
       API.getDirectSales(),
+      API.getPosLogs().catch(() => []),
+      API.getUnmappedPos().catch(() => []),
       API.getAlerts().catch(() => ({ count: 0, has_alert: false, low_beans: [], settings: {} })),
       API.getMutations(window.state.mutationFilter)
     ]);
@@ -42,6 +44,8 @@ async function loadAllData() {
     window.state.packingLogs = packingLogs;
     window.state.cafeTransfers = cafeTransfers;
     window.state.directSales = directSales;
+    window.state.posLogs = posLogs;
+    window.state.unmappedPos = unmappedPos;
     window.state.alertData = alertData;
     window.state.mutations = mutations;
 
@@ -119,6 +123,9 @@ function renderActiveView() {
       break;
     case 'sales':
       container.innerHTML = Views.renderDirectSales(window.state.directSales, window.state.products);
+      break;
+    case 'pos':
+      container.innerHTML = Views.renderPos(window.state.posLogs, window.state.unmappedPos);
       break;
     case 'mutations':
       container.innerHTML = Views.renderMutations(window.state.mutations, window.state.mutationFilter);

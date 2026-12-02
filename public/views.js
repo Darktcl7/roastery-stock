@@ -575,6 +575,7 @@ const Views = {
   renderPos(salesLogs, unmapped) {
     const logs = salesLogs || [];
     const unmappedItems = unmapped || [];
+    const webhookUrl = `${window.location.origin}/api/webhook/pos-sales`;
 
     return `
       <div class="space-y-6">
@@ -597,13 +598,13 @@ const Views = {
               <i class="fa-solid fa-plug"></i> Webhook Endpoint URL untuk Kasir POS (Moka, Majoo, Pawoon, dll):
             </div>
             <div class="mt-1 font-mono text-xs bg-stone-950 p-2 rounded text-emerald-400 border border-stone-800 select-all">
-              POST http://localhost:3000/api/webhook/pos-sales
+              POST ${webhookUrl}
             </div>
             <p class="text-[11px] text-stone-400 mt-1">
               Kasir mengirim payload JSON berisi <code>sku</code> dan <code>quantity</code>, sistem otomatis mencocokkan kode SKU.
             </p>
           </div>
-          <button onclick="navigator.clipboard.writeText('http://localhost:3000/api/webhook/pos-sales'); Swal.fire({title:'Disalin!', icon:'success', timer:1000, showConfirmButton:false})" class="text-xs px-3 py-1.5 bg-stone-700 hover:bg-stone-600 rounded font-semibold text-white whitespace-nowrap">
+          <button onclick="navigator.clipboard.writeText('${webhookUrl}'); Swal.fire({title:'Disalin!', icon:'success', timer:1000, showConfirmButton:false})" class="text-xs px-3 py-1.5 bg-stone-700 hover:bg-stone-600 rounded font-semibold text-white whitespace-nowrap">
             <i class="fa-solid fa-copy mr-1"></i> Salin URL
           </button>
         </div>

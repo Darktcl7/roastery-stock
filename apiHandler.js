@@ -9,12 +9,11 @@ import { directSaleService } from './services/directSaleService.js';
 import { alertService } from './services/alertService.js';
 
 function sendJson(res, code, data) {
-  res.writeHead(code, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
-  });
+  res.statusCode = code;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   res.end(JSON.stringify(data));
 }
 
@@ -41,11 +40,10 @@ export async function handleApiRequest(req, res) {
   await initDatabase();
 
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
-    });
+    res.statusCode = 204;
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     return res.end();
   }
 
@@ -163,8 +161,8 @@ export async function handleApiRequest(req, res) {
         DELETE FROM raw_bean_purchases;
         DELETE FROM raw_beans;
         DELETE FROM stock_mutations;
-        DELETE FROM sqlite_sequence;
       `);
+      await db.exec('DELETE FROM sqlite_sequence;').catch(() => {});
       return sendJson(res, 200, { success: true, message: 'Database telah dikosongkan secara total.' });
     }
 

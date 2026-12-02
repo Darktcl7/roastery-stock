@@ -20,6 +20,18 @@ function getClient() {
   return null;
 }
 
+async function getLocalDb() {
+  if (localDb) return localDb;
+  if (process.env.VERCEL) {
+    throw new Error('TURSO_DATABASE_URL belum dikonfigurasi untuk environment Vercel.');
+  }
+  const sqliteSpecifier = 'node:' + 'sqlite';
+  const { DatabaseSync } = await import(sqliteSpecifier);
+  const path = await import('node:path');
+  localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
+  return localDb;
+}
+
 export const db = {
   isTurso,
 
@@ -29,12 +41,8 @@ export const db = {
       const res = await c.execute({ sql, args });
       return res.rows;
     }
-    if (!localDb) {
-      const { DatabaseSync } = await import('node:sqlite');
-      const path = await import('node:path');
-      localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
-    }
-    return localDb.prepare(sql).all(...args);
+    const sqlite = await getLocalDb();
+    return sqlite.prepare(sql).all(...args);
   },
 
   async get(sql, args = []) {
@@ -43,12 +51,8 @@ export const db = {
       const res = await c.execute({ sql, args });
       return res.rows[0] || null;
     }
-    if (!localDb) {
-      const { DatabaseSync } = await import('node:sqlite');
-      const path = await import('node:path');
-      localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
-    }
-    return localDb.prepare(sql).get(...args) || null;
+    const sqlite = await getLocalDb();
+    return sqlite.prepare(sql).get(...args) || null;
   },
 
   async run(sql, args = []) {
@@ -60,12 +64,8 @@ export const db = {
         rowsAffected: res.rowsAffected
       };
     }
-    if (!localDb) {
-      const { DatabaseSync } = await import('node:sqlite');
-      const path = await import('node:path');
-      localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
-    }
-    const res = localDb.prepare(sql).run(...args);
+    const sqlite = await getLocalDb();
+    const res = sqlite.prepare(sql).run(...args);
     return {
       lastInsertRowid: res.lastInsertRowid ? Number(res.lastInsertRowid) : null,
       rowsAffected: res.changes
@@ -77,12 +77,8 @@ export const db = {
     if (c) {
       return await c.executeMultiple(sql);
     }
-    if (!localDb) {
-      const { DatabaseSync } = await import('node:sqlite');
-      const path = await import('node:path');
-      localDb = new DatabaseSync(path.join(process.cwd(), 'roastery.db'));
-    }
-    return localDb.exec(sql);
+    const sqlite = await getLocalDb();
+    return sqlite.exec(sql);
   }
 };
 
