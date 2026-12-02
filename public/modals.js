@@ -694,6 +694,12 @@ async function submitRoasting(e) {
     const catatan = document.getElementById('roast-notes').value;
 
     const res = await API.saveRoasting({ raw_bean_id, roasted_bean_id, berat_mentah_gram, berat_matang_gram, roast_level, operator, tanggal, catatan });
+    const emailAlertHtml = res.email_alert?.sent
+      ? `<p class="text-emerald-700 font-semibold mt-1"><i class="fa-solid fa-envelope-circle-check mr-1"></i> Email stok menipis dikirim ke <strong>${res.email_alert.to}</strong></p>`
+      : (res.email_alert?.triggered && res.email_alert?.reason
+        ? `<p class="text-amber-700 text-xs mt-1"><i class="fa-solid fa-circle-info mr-1"></i> Email otomatis belum terkirim: ${res.email_alert.reason}</p>`
+        : '');
+
     Swal.fire({
       icon: 'success',
       title: 'Batch Sangrai Berhasil!',
@@ -703,6 +709,7 @@ async function submitRoasting(e) {
           <p><strong>Susut Aktual:</strong> ${res.persen_susut}% (${res.berat_susut_gram} gr)</p>
           <p><strong>Status:</strong> ${res.status_susut}</p>
           <p><strong>Stok Curah Ditambah:</strong> +${res.berat_matang_gram} gr</p>
+          ${emailAlertHtml}
         </div>
       `
     });
@@ -1265,8 +1272,18 @@ function getAlertSettingsModalHtml() {
           </div>
 
           <div>
-            <label class="block font-medium mb-1">Email Penerima Peringatan</label>
-            <input type="email" id="alert-email" placeholder="owner@roastery.com" value="${settings.alert_email || ''}" class="w-full border rounded-lg p-2.5">
+            <label class="block font-medium mb-1">Email Penerima Peringatan (Gmail)</label>
+            <input type="email" id="alert-email" placeholder="owner@gmail.com" value="${settings.alert_email || ''}" class="w-full border rounded-lg p-2.5">
+            <div class="mt-2 p-2.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${settings.email_configured ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}">
+              <div>
+                ${settings.email_configured
+                  ? `<span><i class="fa-solid fa-circle-check mr-1"></i> Gmail Pengirim Aktif: <strong>${settings.sender_email}</strong></span>`
+                  : `<span><i class="fa-solid fa-triangle-exclamation mr-1"></i> Server belum diset <code>GMAIL_USER</code> &amp; <code>GMAIL_APP_PASSWORD</code></span>`}
+              </div>
+              <button type="button" onclick="testSendAlertEmail()" class="px-2.5 py-1 bg-stone-800 hover:bg-stone-700 text-white rounded font-bold whitespace-nowrap">
+                Tes Email
+              </button>
+            </div>
           </div>
 
           <div class="p-3 bg-stone-50 border rounded-lg flex items-center justify-between">
@@ -1315,6 +1332,22 @@ async function submitAlertSettings(e) {
     await window.refreshAppData();
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  }
+}
+
+async function testSendAlertEmail() {
+  try {
+    const min_green_bean_kg = parseFloat(document.getElementById('alert-min-kg').value);
+    const whatsapp_number = document.getElementById('alert-wa').value;
+    const alert_email = document.getElementById('alert-email').value;
+    await API.saveAlertSettings({ min_green_bean_kg, whatsapp_number, alert_email, enable_browser_push: 1 });
+
+    Swal.fire({ title: 'Mengirim Email Tes...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const res = await API.testAlertEmail();
+    await window.refreshAppData();
+    Swal.fire({ icon: 'success', title: 'Email Tes Terkirim!', text: `Cek inbox/spam di ${res.to}` });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Gagal Kirim Email', text: err.message });
   }
 }
 

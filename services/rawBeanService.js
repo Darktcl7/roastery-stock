@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { alertService } from './alertService.js';
 
 export const rawBeanService = {
   async getAll() {
@@ -42,11 +43,15 @@ export const rawBeanService = {
       const newStok = oldStok + berat_gram;
       const newHpp = newStok > 0 ? ((oldStok * oldHpp) + harga_total) / newStok : 0;
 
+      const settings = await alertService.getSettings();
+      const thresholdGram = (parseFloat(settings.min_green_bean_kg) || 5.0) * 1000;
+      const resetAlertFlag = newStok > thresholdGram ? 0 : (cur.low_stock_alert_sent || 0);
+
       await db.run(`
         UPDATE raw_beans
-        SET stok_gram = ?, hpp_per_gram = ?, updated_at = datetime('now', 'localtime')
+        SET stok_gram = ?, hpp_per_gram = ?, low_stock_alert_sent = ?, updated_at = datetime('now', 'localtime')
         WHERE id = ?
-      `, [newStok, newHpp, beanId]);
+      `, [newStok, newHpp, resetAlertFlag, beanId]);
     }
 
     const harga_per_kg = (harga_total / berat_gram) * 1000;

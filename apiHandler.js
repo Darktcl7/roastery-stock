@@ -147,6 +147,9 @@ export async function handleApiRequest(req, res) {
       const body = await parseBody(req);
       return sendJson(res, 200, await alertService.updateSettings(body));
     }
+    if (pathname === '/api/alerts/test-email' && req.method === 'POST') {
+      return sendJson(res, 200, await alertService.sendTestEmail());
+    }
 
     if (pathname === '/api/reset-database' && req.method === 'POST') {
       await db.exec(`

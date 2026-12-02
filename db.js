@@ -96,6 +96,7 @@ export async function initDatabase() {
       origin TEXT,
       stok_gram REAL NOT NULL DEFAULT 0,
       hpp_per_gram REAL NOT NULL DEFAULT 0,
+      low_stock_alert_sent INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
     );
@@ -260,5 +261,11 @@ export async function initDatabase() {
     INSERT OR IGNORE INTO alert_settings (id, min_green_bean_kg, whatsapp_number, alert_email, enable_browser_push)
     VALUES (1, 5.0, '', '', 1);
   `);
+
+  const rawCols = await db.query('PRAGMA table_info(raw_beans)');
+  if (!rawCols.some(c => c.name === 'low_stock_alert_sent')) {
+    await db.run('ALTER TABLE raw_beans ADD COLUMN low_stock_alert_sent INTEGER NOT NULL DEFAULT 0');
+  }
+
   initialized = true;
 }

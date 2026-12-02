@@ -48,6 +48,7 @@ const API = {
   getAlerts: () => API.req('/api/alerts/low-stock'),
   getAlertSettings: () => API.req('/api/alerts/settings'),
   saveAlertSettings: (data) => API.req('/api/alerts/settings', 'POST', data),
+  testAlertEmail: () => API.req('/api/alerts/test-email', 'POST', {}),
 
   resetDatabase: () => API.req('/api/reset-database', 'POST', {})
 };

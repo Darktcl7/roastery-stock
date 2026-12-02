@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { alertService } from './alertService.js';
 
 export const roastingService = {
   async getRoastedBeans() {
@@ -105,6 +106,14 @@ export const roastingService = {
     if (persen_susut < 13) status_susut = 'Rendah (<13% Kurang Matang)';
     else if (persen_susut > 18) status_susut = 'Tinggi (>18% Terlalu Kering/Dark)';
 
+    let email_alert = { triggered: false };
+    try {
+      email_alert = await alertService.notifyIfLowStock(rawBean.id);
+    } catch (alertErr) {
+      console.error('Low stock email alert error:', alertErr.message);
+      email_alert = { triggered: true, sent: false, reason: alertErr.message };
+    }
+
     return {
       success: true,
       batch_no,
@@ -115,7 +124,8 @@ export const roastingService = {
       status_susut,
       raw_bean_nama: rawBean.nama_kopi,
       roasted_bean_nama: roastedBean.nama_kopi,
-      hpp_matang_batch: parseFloat(hpp_matang_batch.toFixed(2))
+      hpp_matang_batch: parseFloat(hpp_matang_batch.toFixed(2)),
+      email_alert
     };
   }
 };
