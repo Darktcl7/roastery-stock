@@ -172,6 +172,75 @@ export const alertService = {
     return { success: true, to };
   },
 
+  async checkDueReceivables() {
+    const rows = await db.query(`
+      SELECT * FROM direct_sales
+      WHERE metode_bayar = 'Piutang' AND status_bayar = 'BELUM_LUNAS'
+      ORDER BY jatuh_tempo ASC, id ASC
+    `);
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayMs = new Date(todayStr + 'T00:00:00').getTime();
+
+    const formatted = rows.map(r => {
+      const dueStr = (r.jatuh_tempo || '').slice(0, 10);
+      const dueMs = dueStr ? new Date(dueStr + 'T00:00:00').getTime() : todayMs;
+      const daysDiff = Math.round((dueMs - todayMs) / 86400000);
+      let status_jatuh_tempo = 'UPCOMING';
+      if (daysDiff < 0) status_jatuh_tempo = 'OVERDUE';
+      else if (daysDiff === 0) status_jatuh_tempo = 'DUE_TODAY';
+      else if (daysDiff <= 3) status_jatuh_tempo = 'DUE_SOON';
+
+      return {
+        ...r,
+        days_diff: daysDiff,
+        status_jatuh_tempo
+      };
+    });
+
+    const dueAlerts = formatted.filter(r => r.days_diff <= 3);
+    return {
+      all_unpaid: formatted,
+      due_alerts: dueAlerts,
+      due_count: dueAlerts.length,
+      total_unpaid_rp: formatted.reduce((acc, r) => acc + (r.total_harga || 0), 0)
+    };
+  },
+
+  async notifyDueReceivablesEmail() {
+    const gmail = getGmailCredentials();
+    if (!gmail.configured) return { triggered: false, reason: 'Gmail belum dikonfigurasi' };
+
+    const settings = await this.getSettings();
+    const to = (settings.alert_email || '').trim() || gmail.user;
+    if (!to) return { triggered: false, reason: 'Email penerima belum diisi' };
+
+    const { due_alerts } = await this.checkDueReceivables();
+    const pendingNotify = due_alerts.filter(r => !r.piutang_alert_sent);
+    if (pendingNotify.length === 0) return { triggered: false };
+
+    const { sender, transporter } = createGmailTransporter();
+    const lines = pendingNotify.map((r, i) => {
+      const statusText = r.days_diff < 0
+        ? `TERLAMBAT ${Math.abs(r.days_diff)} hari`
+        : (r.days_diff === 0 ? 'JATUH TEMPO HARI INI' : `H-${r.days_diff}`);
+      return `${i + 1}. ${r.invoice_no} | ${r.nama_customer} | ${r.nama_produk} (${r.qty_pcs} pcs) | Rp ${(r.total_harga || 0).toLocaleString('id-ID')} | Tempo: ${r.jatuh_tempo} (${statusText})`;
+    });
+
+    await transporter.sendMail({
+      from: `"Roastery Stock Master" <${sender}>`,
+      to,
+      subject: `⏰ Pengingat Piutang Jatuh Tempo (${pendingNotify.length} Nota)`,
+      text: `PENGINGAT PIUTANG ROASTERY\n\nBerikut daftar nota piutang yang sudah/mendekati jatuh tempo:\n\n${lines.join('\n')}\n\nSegera lakukan penagihan atau tandai lunas di menu Penjualan.`
+    });
+
+    for (const item of pendingNotify) {
+      await db.run('UPDATE direct_sales SET piutang_alert_sent = 1 WHERE id = ?', [item.id]);
+    }
+
+    return { triggered: true, sent: true, count: pendingNotify.length, to };
+  },
+
   async checkLowStock() {
     const settings = await this.getSettings();
     const thresholdGram = (settings.min_green_bean_kg || 5.0) * 1000;
@@ -192,11 +261,24 @@ export const alertService = {
       threshold_kg: settings.min_green_bean_kg
     }));
 
+    const receivables = await this.checkDueReceivables();
+    if (receivables.due_alerts.some(r => !r.piutang_alert_sent)) {
+      this.notifyDueReceivablesEmail().catch(err => console.error('Due receivables email error:', err.message));
+    }
+
+    const totalAlertCount = formatted.length + receivables.due_count;
+
     return {
       settings,
-      count: formatted.length,
+      count: totalAlertCount,
+      low_bean_count: formatted.length,
       has_alert: formatted.length > 0,
-      low_beans: formatted
+      has_any_alert: totalAlertCount > 0,
+      low_beans: formatted,
+      due_receivables: receivables.due_alerts,
+      all_unpaid_receivables: receivables.all_unpaid,
+      due_receivable_count: receivables.due_count,
+      total_unpaid_receivable_rp: receivables.total_unpaid_rp
     };
   }
 };

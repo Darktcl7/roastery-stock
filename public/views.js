@@ -1,5 +1,144 @@
-// Views Renderer (Dashboard, Raw, Roasting, Packing, POS, Mutations)
+// Views Renderer (Dashboard + Charts, Raw, Roasting, Cafe, Packing, Direct Sales + Piutang, POS, Mutations)
 const Views = {
+  _charts: {},
+
+  _destroyCharts() {
+    Object.values(this._charts).forEach(ch => {
+      try { ch.destroy(); } catch (e) {}
+    });
+    this._charts = {};
+  },
+
+  initDashboardCharts(stats) {
+    this._destroyCharts();
+    if (typeof Chart === 'undefined') return;
+
+    const s = stats || {};
+    const details = s.details || {};
+    const rawBeans = details.raw_beans || [];
+    const roastedBeans = details.roasted_beans || [];
+    const soldByProduct = details.sold_by_product || [];
+    const dailySales = details.daily_sales || [];
+    const dist = s.distribution || {};
+
+    // 1. Chart Stok Biji (Green Bean vs Roasted Curah) dalam Kg
+    const stockCtx = document.getElementById('chart-stock-overview');
+    if (stockCtx) {
+      const labels = [
+        ...rawBeans.map(b => `[Mentah] ${b.nama_kopi}`),
+        ...roastedBeans.map(b => `[Curah] ${b.nama_kopi}`)
+      ];
+      const dataKg = [
+        ...rawBeans.map(b => Number(((b.stok_gram || 0) / 1000).toFixed(2))),
+        ...roastedBeans.map(b => Number(((b.stok_gram || 0) / 1000).toFixed(2)))
+      ];
+      const colors = [
+        ...rawBeans.map(() => 'rgba(16, 185, 129, 0.85)'),
+        ...roastedBeans.map(() => 'rgba(217, 119, 6, 0.85)')
+      ];
+
+      this._charts.stock = new Chart(stockCtx, {
+        type: 'bar',
+        data: {
+          labels: labels.length ? labels : ['Belum ada data'],
+          datasets: [{
+            label: 'Sisa Stok (Kg)',
+            data: dataKg.length ? dataKg : [0],
+            backgroundColor: colors.length ? colors : ['rgba(168,162,158,0.4)'],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { callback: v => `${v} Kg` } } }
+        }
+      });
+    }
+
+    // 2. Chart Penjualan Harian (Omset Rp - Direct vs POS)
+    const salesCtx = document.getElementById('chart-daily-sales');
+    if (salesCtx) {
+      this._charts.dailySales = new Chart(salesCtx, {
+        type: 'bar',
+        data: {
+          labels: dailySales.length ? dailySales.map(d => d.tanggal) : ['Belum ada transaksi'],
+          datasets: [
+            {
+              label: 'Penjualan Langsung (Rp)',
+              data: dailySales.length ? dailySales.map(d => d.direct_omset) : [0],
+              backgroundColor: 'rgba(13, 148, 136, 0.85)',
+              borderRadius: 5
+            },
+            {
+              label: 'POS Kasir (Rp)',
+              data: dailySales.length ? dailySales.map(d => d.pos_omset) : [0],
+              backgroundColor: 'rgba(225, 29, 72, 0.8)',
+              borderRadius: 5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true },
+            y: {
+              stacked: true,
+              beginAtZero: true,
+              ticks: { callback: v => 'Rp ' + Number(v).toLocaleString('id-ID') }
+            }
+          }
+        }
+      });
+    }
+
+    // 3. Chart Distribusi Curah (Doughnut) & Produk Terjual (Bar)
+    const distCtx = document.getElementById('chart-roasted-dist');
+    if (distCtx) {
+      this._charts.dist = new Chart(distCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Kirim ke Bar Cafe (Kg)', 'Dipakai Packing (Kg)', 'Sisa Curah Gudang (Kg)'],
+          datasets: [{
+            data: [dist.ke_cafe_kg || 0, dist.ke_kemasan_kg || 0, dist.sisa_curah_kg || 0],
+            backgroundColor: ['rgba(234, 88, 12, 0.85)', 'rgba(79, 70, 229, 0.85)', 'rgba(245, 158, 11, 0.85)'],
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+    }
+
+    const prodCtx = document.getElementById('chart-sold-products');
+    if (prodCtx) {
+      this._charts.soldProducts = new Chart(prodCtx, {
+        type: 'bar',
+        data: {
+          labels: soldByProduct.length ? soldByProduct.map(p => p.nama_produk) : ['Belum ada penjualan'],
+          datasets: [{
+            label: 'Total Terjual (Pcs)',
+            data: soldByProduct.length ? soldByProduct.map(p => p.total_pcs) : [0],
+            backgroundColor: 'rgba(79, 70, 229, 0.85)',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+  },
+
   renderDashboard(stats) {
     const s = stats || {};
     const raw = s.raw || {};
@@ -7,18 +146,33 @@ const Views = {
     const prod = s.product || {};
     const cafe = s.cafe || {};
     const sales = s.direct_sales || {};
+    const pos = s.pos_sales || {};
+    const combined = s.combined_sales || {};
+    const recv = s.receivables || {};
     const roast = s.roasting || {};
     const dist = s.distribution || {};
+    const details = s.details || {};
+    const rawList = details.raw_beans || [];
+    const roastedList = details.roasted_beans || [];
+    const prodList = details.products || [];
+    const soldList = details.sold_by_product || [];
+    const alertData = window.state.alertData || {};
+    const dueList = alertData.due_receivables || [];
 
     return `
       <div class="space-y-5">
         <div class="card-roastery p-5 bg-gradient-to-r from-stone-900 via-stone-800 to-amber-950 text-white shadow-lg">
-          <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-            <div>
-              <h2 class="text-base font-bold flex items-center gap-2">
-                <i class="fa-solid fa-diagram-project text-amber-400"></i> Alur Biji: Roastery ➔ Bar Cafe & Kemasan
-              </h2>
-              <p class="text-xs text-stone-300 mt-0.5">Green Bean ➔ Sangrai (~15% Susut) ➔ Curah dibagi ke <strong>Bar Cafe</strong> & <strong>Kemasan Jual</strong></p>
+          <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              <div class="px-2.5 py-1.5 rounded-xl bg-stone-950/80 border border-amber-500/30 flex-shrink-0">
+                <img src="logo.png" alt="Logo Roastery" class="h-8 w-auto object-contain">
+              </div>
+              <div>
+                <h2 class="text-base font-bold flex items-center gap-2">
+                  Alur Biji: Roastery ➔ Bar Cafe & Kemasan
+                </h2>
+                <p class="text-xs text-stone-300 mt-0.5">Green Bean ➔ Sangrai (~${roast.avg_susut || 0}% Susut) ➔ Curah dibagi ke <strong>Bar Cafe</strong> &amp; <strong>Kemasan Jual</strong></p>
+              </div>
             </div>
             <div class="flex items-center gap-1.5 text-xs flex-wrap">
               <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Mentah: ${raw.total_kg || 0} Kg</span>
@@ -26,15 +180,16 @@ const Views = {
               <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Curah: ${roasted.total_kg || 0} Kg</span>
               <span>➔</span>
               <span class="px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/30">Bar Cafe: ${dist.ke_cafe_kg || 0} Kg</span>
-              <span>&</span>
+              <span>&amp;</span>
               <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Kemasan: ${prod.total_pcs || 0} pcs</span>
             </div>
           </div>
         </div>
 
+        <!-- 4 Kartu KPI Utama -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="card-roastery p-4 border-l-4 border-l-emerald-500">
-            <p class="text-xs font-semibold uppercase text-stone-500">1. Stok Green Bean</p>
+            <p class="text-xs font-semibold uppercase text-stone-500">1. Sisa Green Bean</p>
             <h3 class="text-2xl font-black text-stone-900 mt-1">${raw.total_kg || 0} <span class="text-xs font-normal">Kg</span></h3>
             <p class="text-xs text-stone-500 mt-1">${raw.total_varietas || 0} Varietas Biji Mentah</p>
             <div class="mt-3 pt-2 border-t text-xs flex justify-between">
@@ -44,56 +199,81 @@ const Views = {
           </div>
 
           <div class="card-roastery p-4 border-l-4 border-l-amber-500">
-            <p class="text-xs font-semibold uppercase text-stone-500">2. Roasted Curah (Gudang)</p>
+            <p class="text-xs font-semibold uppercase text-stone-500">2. Sisa Roasted Curah</p>
             <h3 class="text-2xl font-black text-stone-900 mt-1">${roasted.total_kg || 0} <span class="text-xs font-normal">Kg</span></h3>
-            <p class="text-xs text-stone-500 mt-1">Susut Sangrai: <span class="font-bold text-amber-700">${roast.avg_susut || 0}%</span></p>
+            <p class="text-xs text-stone-500 mt-1">Rata-rata Susut: <span class="font-bold text-amber-700">${roast.avg_susut || 0}%</span> • Ke Cafe: <strong>${cafe.total_kg || 0} Kg</strong></p>
             <div class="mt-3 pt-2 border-t text-xs flex justify-between">
               <span>Nilai Curah:</span>
               <span class="font-bold text-amber-700">${formatRp(roasted.total_nilai)}</span>
             </div>
           </div>
 
-          <div class="card-roastery p-4 border-l-4 border-l-orange-500">
-            <p class="text-xs font-semibold uppercase text-stone-500">3. Masuk ke Bar Cafe</p>
-            <h3 class="text-2xl font-black text-orange-700 mt-1">${cafe.total_kg || 0} <span class="text-xs font-normal text-stone-500">Kg</span></h3>
-            <p class="text-xs text-stone-500 mt-1">Hari ini: <span class="font-bold text-stone-800">${cafe.today_kg || 0} Kg</span> (${cafe.today_transfers || 0}x kirim)</p>
+          <div class="card-roastery p-4 border-l-4 border-l-indigo-500">
+            <p class="text-xs font-semibold uppercase text-stone-500">3. Sisa Kemasan Siap Jual</p>
+            <h3 class="text-2xl font-black text-indigo-700 mt-1">${prod.total_pcs || 0} <span class="text-xs font-normal text-stone-500">Pcs</span></h3>
+            <p class="text-xs text-stone-500 mt-1">${prod.total_sku || 0} Produk SKU Terdaftar</p>
             <div class="mt-3 pt-2 border-t text-xs flex justify-between">
-              <span>Modal Masuk Cafe:</span>
-              <span class="font-bold text-orange-800">${formatRp(cafe.total_modal)}</span>
+              <span>Nilai Etalase:</span>
+              <span class="font-bold text-indigo-800">${formatRp(prod.total_nilai_jual)}</span>
             </div>
           </div>
 
           <div class="card-roastery p-4 border-l-4 border-l-teal-500">
-            <p class="text-xs font-semibold uppercase text-stone-500">4. Penjualan Langsung Kemasan</p>
-            <h3 class="text-2xl font-black text-teal-700 mt-1">${sales.total_pcs || 0} <span class="text-xs font-normal text-stone-500">Pcs</span></h3>
-            <p class="text-xs text-stone-500 mt-1">Hari ini: <span class="font-bold text-stone-800">${sales.today_pcs || 0} pcs</span> (${formatRp(sales.today_omset)})</p>
+            <p class="text-xs font-semibold uppercase text-stone-500">4. Total Terjual (Semua)</p>
+            <h3 class="text-2xl font-black text-teal-700 mt-1">${combined.total_pcs || 0} <span class="text-xs font-normal text-stone-500">Pcs</span></h3>
+            <p class="text-xs text-stone-500 mt-1">Direct: <strong>${sales.total_pcs || 0}</strong> • POS: <strong>${pos.total_pcs || 0}</strong></p>
             <div class="mt-3 pt-2 border-t text-xs flex justify-between">
-              <span>Total Omset Jual:</span>
-              <span class="font-bold text-teal-800">${formatRp(sales.total_omset)}</span>
+              <span>Total Omset:</span>
+              <span class="font-bold text-teal-800">${formatRp(combined.total_omset)}</span>
             </div>
+            ${(recv.total_nota_belum_lunas || 0) > 0 ? `
+              <div class="mt-1 text-[11px] flex justify-between text-orange-700 font-semibold">
+                <span>Piutang Belum Lunas (${recv.total_nota_belum_lunas}):</span>
+                <span>${formatRp(recv.total_belum_lunas_rp)}</span>
+              </div>
+            ` : ''}
           </div>
         </div>
 
-        <!-- Alert Banner Real-time jika Stok Green Bean Menipis -->
-        ${(window.state.alertData && window.state.alertData.has_alert) ? `
-          <div class="p-3.5 bg-red-50 border-2 border-red-300 rounded-xl text-red-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-sm animate-pulse">
+        <!-- Alert Banner Real-time Stok Green Bean Menipis -->
+        ${(alertData.has_alert) ? `
+          <div class="p-3.5 bg-red-50 border-2 border-red-300 rounded-xl text-red-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-sm">
             <div class="flex items-center gap-2.5">
               <div class="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center flex-shrink-0">
                 <i class="fa-solid fa-triangle-exclamation"></i>
               </div>
               <div>
-                <h4 class="font-bold text-xs sm:text-sm text-red-700">Peringatan: ${window.state.alertData.count} Stok Green Bean Menipis!</h4>
-                <p class="text-[11px] text-red-600">Ada biji mentah &le; ${window.state.alertData.settings.min_green_bean_kg || 5} Kg. Segera hubungi supplier.</p>
+                <h4 class="font-bold text-xs sm:text-sm text-red-700">Peringatan: ${alertData.low_bean_count || alertData.low_beans.length} Stok Green Bean Menipis!</h4>
+                <p class="text-[11px] text-red-600">Ada biji mentah &le; ${alertData.settings?.min_green_bean_kg || 5} Kg. Segera hubungi supplier.</p>
               </div>
             </div>
-            <div class="flex items-center gap-1.5 w-full sm:w-auto">
-              <button onclick="openModal('modal-stock-alert')" class="flex-1 sm:flex-initial px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold whitespace-nowrap shadow">
-                <i class="fa-brands fa-whatsapp mr-1"></i> Buka Alert & WA
-              </button>
-            </div>
+            <button onclick="openModal('modal-stock-alert')" class="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold whitespace-nowrap shadow">
+              <i class="fa-solid fa-bell mr-1"></i> Lihat Detail &amp; Kirim
+            </button>
           </div>
         ` : ''}
 
+        <!-- Alert Banner Pengingat Piutang Jatuh Tempo / H-3 -->
+        ${dueList.length > 0 ? `
+          <div class="p-3.5 bg-orange-50 border-2 border-orange-300 rounded-xl text-orange-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-sm">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-orange-600 text-white flex items-center justify-center flex-shrink-0">
+                <i class="fa-solid fa-clock"></i>
+              </div>
+              <div>
+                <h4 class="font-bold text-xs sm:text-sm text-orange-800">Pengingat Piutang Jatuh Tempo: ${dueList.length} Nota</h4>
+                <p class="text-[11px] text-orange-700">
+                  ${dueList.slice(0, 2).map(p => `<strong>${p.nama_customer}</strong> (${formatRp(p.total_harga)}, tempo ${p.jatuh_tempo})`).join(' • ')}
+                </p>
+              </div>
+            </div>
+            <button onclick="openModal('modal-stock-alert')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-500 text-white rounded-lg text-xs font-bold whitespace-nowrap shadow">
+              <i class="fa-solid fa-file-invoice-dollar mr-1"></i> Cek &amp; Lunasi Piutang
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- Aksi Cepat -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div onclick="openModal('modal-raw-purchase')" class="card-roastery p-3.5 hover:border-emerald-500 transition cursor-pointer text-center">
             <div class="w-9 h-9 mx-auto rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-base mb-1.5"><i class="fa-solid fa-leaf"></i></div>
@@ -103,7 +283,7 @@ const Views = {
           <div onclick="openModal('modal-roasting')" class="card-roastery p-3.5 hover:border-amber-500 transition cursor-pointer text-center">
             <div class="w-9 h-9 mx-auto rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-base mb-1.5"><i class="fa-solid fa-fire"></i></div>
             <h4 class="font-bold text-xs text-stone-900">+ Catat Sangrai</h4>
-            <p class="text-[10px] text-stone-500">Susut 15%</p>
+            <p class="text-[10px] text-stone-500">Susut otomatis</p>
           </div>
           <div onclick="openModal('modal-cafe-transfer')" class="card-roastery p-3.5 hover:border-orange-500 transition cursor-pointer text-center">
             <div class="w-9 h-9 mx-auto rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center text-base mb-1.5"><i class="fa-solid fa-mug-saucer"></i></div>
@@ -113,7 +293,182 @@ const Views = {
           <div onclick="openModal('modal-direct-sale')" class="card-roastery p-3.5 hover:border-teal-500 transition cursor-pointer text-center">
             <div class="w-9 h-9 mx-auto rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center text-base mb-1.5"><i class="fa-solid fa-cart-shopping"></i></div>
             <h4 class="font-bold text-xs text-stone-900">+ Jual Produk</h4>
-            <p class="text-[10px] text-stone-500">Customer kemasan</p>
+            <p class="text-[10px] text-stone-500">Tunai / Piutang</p>
+          </div>
+        </div>
+
+        <!-- GRAFIK VISUAL -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="card-roastery p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
+              <i class="fa-solid fa-chart-column text-emerald-600"></i> Grafik Sisa Stok Biji (Green Bean &amp; Roasted Curah)
+            </h3>
+            <div class="h-56">
+              <canvas id="chart-stock-overview"></canvas>
+            </div>
+          </div>
+
+          <div class="card-roastery p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
+              <i class="fa-solid fa-chart-line text-teal-600"></i> Grafik Tren Omset Penjualan Harian (Direct + POS)
+            </h3>
+            <div class="h-56">
+              <canvas id="chart-daily-sales"></canvas>
+            </div>
+          </div>
+
+          <div class="card-roastery p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
+              <i class="fa-solid fa-chart-pie text-orange-600"></i> Grafik Distribusi Roasted Bean (Cafe vs Kemasan vs Sisa)
+            </h3>
+            <div class="h-56">
+              <canvas id="chart-roasted-dist"></canvas>
+            </div>
+          </div>
+
+          <div class="card-roastery p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
+              <i class="fa-solid fa-ranking-star text-indigo-600"></i> Grafik Total Terjual per Produk (Pcs)
+            </h3>
+            <div class="h-56">
+              <canvas id="chart-sold-products"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- RINCIAN DETAIL LENGKAP -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- 1. Detail Sisa Green Bean -->
+          <div class="card-roastery p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-stone-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-leaf text-emerald-600"></i> Detail Sisa Green Bean
+              </h3>
+              <button onclick="switchTab('raw')" class="text-xs text-emerald-700 font-semibold hover:underline">Kelola &rarr;</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-stone-100 text-[11px] text-stone-500 uppercase">
+                  <tr>
+                    <th class="py-2 px-2.5">Nama Kopi</th>
+                    <th class="py-2 px-2.5">Jenis / Origin</th>
+                    <th class="py-2 px-2.5 text-right">Sisa Stok</th>
+                    <th class="py-2 px-2.5 text-right">Nilai Aset</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  ${rawList.length === 0 ? '<tr><td colspan="4" class="py-4 text-center text-stone-400">Belum ada green bean</td></tr>' : rawList.map(b => `
+                    <tr>
+                      <td class="py-2 px-2.5 font-bold text-stone-900">${b.nama_kopi}</td>
+                      <td class="py-2 px-2.5 text-stone-500">${b.jenis}${b.origin ? ` • ${b.origin}` : ''}</td>
+                      <td class="py-2 px-2.5 text-right font-bold text-emerald-700">${formatKg(b.stok_gram)}</td>
+                      <td class="py-2 px-2.5 text-right font-semibold">${formatRp((b.stok_gram || 0) * (b.hpp_per_gram || 0))}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 2. Detail Sisa Roasted Curah -->
+          <div class="card-roastery p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-stone-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-fire text-amber-600"></i> Detail Sisa Roasted Curah
+              </h3>
+              <button onclick="switchTab('roasted')" class="text-xs text-amber-700 font-semibold hover:underline">Kelola &rarr;</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-stone-100 text-[11px] text-stone-500 uppercase">
+                  <tr>
+                    <th class="py-2 px-2.5">Nama Kopi Curah</th>
+                    <th class="py-2 px-2.5">Jenis</th>
+                    <th class="py-2 px-2.5 text-right">Sisa Stok</th>
+                    <th class="py-2 px-2.5 text-right">Nilai Curah</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  ${roastedList.length === 0 ? '<tr><td colspan="4" class="py-4 text-center text-stone-400">Belum ada roasted curah</td></tr>' : roastedList.map(b => `
+                    <tr>
+                      <td class="py-2 px-2.5 font-bold text-stone-900">${b.nama_kopi}</td>
+                      <td class="py-2 px-2.5 text-stone-500">${b.jenis}</td>
+                      <td class="py-2 px-2.5 text-right font-bold text-amber-700">${formatKg(b.stok_gram)}</td>
+                      <td class="py-2 px-2.5 text-right font-semibold">${formatRp((b.stok_gram || 0) * (b.hpp_per_gram || 0))}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 3. Detail Sisa Kemasan Jadi -->
+          <div class="card-roastery p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-stone-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-boxes-stacked text-indigo-600"></i> Detail Sisa Kemasan Siap Jual
+              </h3>
+              <button onclick="switchTab('packing')" class="text-xs text-indigo-700 font-semibold hover:underline">Kelola &rarr;</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-stone-100 text-[11px] text-stone-500 uppercase">
+                  <tr>
+                    <th class="py-2 px-2.5">SKU / Produk</th>
+                    <th class="py-2 px-2.5 text-right">Netto</th>
+                    <th class="py-2 px-2.5 text-right">Sisa Stok</th>
+                    <th class="py-2 px-2.5 text-right">Harga Jual</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  ${prodList.length === 0 ? '<tr><td colspan="4" class="py-4 text-center text-stone-400">Belum ada produk kemasan</td></tr>' : prodList.map(p => `
+                    <tr>
+                      <td class="py-2 px-2.5">
+                        <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800">${p.sku_pos}</span>
+                        <span class="font-bold text-stone-900 ml-1">${p.nama_produk}</span>
+                      </td>
+                      <td class="py-2 px-2.5 text-right text-stone-500">${p.berat_kemasan_gram} gr</td>
+                      <td class="py-2 px-2.5 text-right font-extrabold ${p.stok_pcs > 5 ? 'text-indigo-700' : 'text-red-600'}">${p.stok_pcs} pcs</td>
+                      <td class="py-2 px-2.5 text-right font-semibold">${formatRp(p.harga_jual)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 4. Detail Total Terjual Semua Channel -->
+          <div class="card-roastery p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-stone-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-cart-shopping text-teal-600"></i> Detail Total Terjual (Direct + POS)
+              </h3>
+              <button onclick="switchTab('sales')" class="text-xs text-teal-700 font-semibold hover:underline">Riwayat &rarr;</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-stone-100 text-[11px] text-stone-500 uppercase">
+                  <tr>
+                    <th class="py-2 px-2.5">Produk</th>
+                    <th class="py-2 px-2.5 text-right">Direct</th>
+                    <th class="py-2 px-2.5 text-right">POS</th>
+                    <th class="py-2 px-2.5 text-right">Total Pcs</th>
+                    <th class="py-2 px-2.5 text-right">Total Omset</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  ${soldList.length === 0 ? '<tr><td colspan="5" class="py-4 text-center text-stone-400">Belum ada penjualan</td></tr>' : soldList.map(item => `
+                    <tr>
+                      <td class="py-2 px-2.5 font-bold text-stone-900">${item.nama_produk}</td>
+                      <td class="py-2 px-2.5 text-right text-teal-700 font-semibold">${item.direct_pcs} pcs</td>
+                      <td class="py-2 px-2.5 text-right text-rose-700 font-semibold">${item.pos_pcs} pcs</td>
+                      <td class="py-2 px-2.5 text-right font-black text-stone-900">${item.total_pcs} pcs</td>
+                      <td class="py-2 px-2.5 text-right font-bold text-emerald-700">${formatRp(item.total_omset)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -141,7 +496,7 @@ const Views = {
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           ${list.map(b => `
             <div class="card-roastery p-5 border-t-4 border-t-emerald-600">
-              <div class="flex justify-between items-start">
+              <div class="flex justify-between items-start gap-2">
                 <div>
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${b.jenis === 'Arabika' ? 'bg-amber-100 text-amber-800' : 'bg-stone-200 text-stone-800'}">
                     ${b.jenis}
@@ -154,7 +509,7 @@ const Views = {
                   <div class="text-xs text-stone-400">${b.stok_gram.toLocaleString('id-ID')} gram</div>
                 </div>
               </div>
-              <div class="mt-4 pt-3 border-t grid grid-cols-2 gap-2 text-xs">
+              <div class="mt-4 pt-3 border-t flex items-center justify-between text-xs gap-2">
                 <div>
                   <span class="text-stone-500">HPP / Kg:</span>
                   <p class="font-bold text-stone-800">${formatRp((b.hpp_per_gram || 0) * 1000)}</p>
@@ -163,6 +518,9 @@ const Views = {
                   <span class="text-stone-500">HPP / Gram:</span>
                   <p class="font-bold text-stone-800">${formatRp(b.hpp_per_gram || 0)}</p>
                 </div>
+                <button onclick="deleteRecord('raw_bean', ${b.id}, 'Green Bean ${b.nama_kopi.replace(/'/g, '')}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Master Green Bean">
+                  <i class="fa-solid fa-trash"></i>
+                </button>
               </div>
             </div>
           `).join('')}
@@ -182,10 +540,11 @@ const Views = {
                   <th class="py-2.5 px-3">Total Harga</th>
                   <th class="py-2.5 px-3">HPP / Kg</th>
                   <th class="py-2.5 px-3">Supplier</th>
+                  <th class="py-2.5 px-3 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100">
-                ${logs.length === 0 ? '<tr><td colspan="6" class="py-4 text-center text-stone-400">Belum ada data</td></tr>' : logs.map(p => `
+                ${logs.length === 0 ? '<tr><td colspan="7" class="py-4 text-center text-stone-400">Belum ada data</td></tr>' : logs.map(p => `
                   <tr class="hover:bg-stone-50">
                     <td class="py-2.5 px-3 whitespace-nowrap font-medium">${formatDateTime(p.tanggal)}</td>
                     <td class="py-2.5 px-3 font-bold text-stone-900">${p.nama_kopi}</td>
@@ -193,6 +552,11 @@ const Views = {
                     <td class="py-2.5 px-3 font-bold">${formatRp(p.harga_total)}</td>
                     <td class="py-2.5 px-3 text-stone-600">${formatRp(p.harga_per_kg)}/kg</td>
                     <td class="py-2.5 px-3">${p.supplier || '-'}</td>
+                    <td class="py-2.5 px-3 text-center">
+                      <button onclick="deleteRecord('purchase', ${p.id}, 'Pembelian ${p.nama_kopi.replace(/'/g, '')}')" class="px-2 py-1 rounded bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Pembelian">
+                        <i class="fa-solid fa-trash"></i>
+                      </button>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -239,9 +603,14 @@ const Views = {
                     <div class="text-xs text-stone-400">${b.stok_gram.toLocaleString('id-ID')} gram</div>
                   </div>
                 </div>
-                <div class="mt-4 pt-3 border-t text-xs flex justify-between">
-                  <span class="text-stone-500">HPP Curah / Gram:</span>
-                  <span class="font-bold text-stone-800">${formatRp(b.hpp_per_gram || 0)}/gr (${formatRp((b.hpp_per_gram || 0) * 1000)}/kg)</span>
+                <div class="mt-4 pt-3 border-t text-xs flex justify-between items-center gap-2">
+                  <div>
+                    <span class="text-stone-500 block">HPP Curah:</span>
+                    <span class="font-bold text-stone-800">${formatRp(b.hpp_per_gram || 0)}/gr (${formatRp((b.hpp_per_gram || 0) * 1000)}/kg)</span>
+                  </div>
+                  <button onclick="deleteRecord('roasted_bean', ${b.id}, 'Roasted ${b.nama_kopi.replace(/'/g, '')}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Master Biji Curah">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
                 </div>
               </div>
             `).join('')}
@@ -264,10 +633,11 @@ const Views = {
                   <th class="py-2.5 px-3">Susut (gr / %)</th>
                   <th class="py-2.5 px-3">Status Sangrai</th>
                   <th class="py-2.5 px-3">Roaster</th>
+                  <th class="py-2.5 px-3 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100">
-                ${logs.length === 0 ? '<tr><td colspan="8" class="py-4 text-center text-stone-400">Belum ada batch roasting</td></tr>' : logs.map(l => {
+                ${logs.length === 0 ? '<tr><td colspan="9" class="py-4 text-center text-stone-400">Belum ada batch roasting</td></tr>' : logs.map(l => {
                   let badgeClass = 'badge-shrinkage-normal';
                   if (l.persen_susut < 13) badgeClass = 'badge-shrinkage-low';
                   else if (l.persen_susut > 18) badgeClass = 'badge-shrinkage-high';
@@ -289,6 +659,11 @@ const Views = {
                         </span>
                       </td>
                       <td class="py-2.5 px-3">${l.operator || '-'}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <button onclick="deleteRecord('roasting', ${l.id}, 'Batch ${l.batch_no}')" class="px-2 py-1 rounded bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Batch Roasting">
+                          <i class="fa-solid fa-trash"></i>
+                        </button>
+                      </td>
                     </tr>
                   `;
                 }).join('')}
@@ -337,7 +712,7 @@ const Views = {
             <h3 class="text-2xl font-black text-amber-700 mt-1">
               ${(roasted.reduce((acc, r) => acc + (r.stok_gram || 0), 0) / 1000).toFixed(2)} <span class="text-xs font-normal text-stone-500">Kg</span>
             </h3>
-            <p class="text-xs text-stone-500 mt-1">Tersedia untuk cafe & kemasan</p>
+            <p class="text-xs text-stone-500 mt-1">Tersedia untuk cafe &amp; kemasan</p>
           </div>
         </div>
 
@@ -357,10 +732,11 @@ const Views = {
                   <th class="py-2.5 px-3">Barista Penerima</th>
                   <th class="py-2.5 px-3">Modal Alokasi</th>
                   <th class="py-2.5 px-3">Catatan</th>
+                  <th class="py-2.5 px-3 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100">
-                ${list.length === 0 ? '<tr><td colspan="8" class="py-4 text-center text-stone-400">Belum ada pengiriman ke cafe</td></tr>' : list.map(c => `
+                ${list.length === 0 ? '<tr><td colspan="9" class="py-4 text-center text-stone-400">Belum ada pengiriman ke cafe</td></tr>' : list.map(c => `
                   <tr class="hover:bg-stone-50">
                     <td class="py-2.5 px-3 font-mono font-bold text-stone-800">${c.transfer_no}</td>
                     <td class="py-2.5 px-3 whitespace-nowrap">${formatDateTime(c.tanggal)}</td>
@@ -370,6 +746,11 @@ const Views = {
                     <td class="py-2.5 px-3">${c.barista_penerima || '-'}</td>
                     <td class="py-2.5 px-3 font-bold text-stone-800">${formatRp(c.total_nilai_modal)}</td>
                     <td class="py-2.5 px-3 text-stone-500">${c.catatan || '-'}</td>
+                    <td class="py-2.5 px-3 text-center">
+                      <button onclick="deleteRecord('cafe_transfer', ${c.id}, 'Transfer ${c.transfer_no}')" class="px-2 py-1 rounded bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Pengiriman Cafe">
+                        <i class="fa-solid fa-trash"></i>
+                      </button>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -379,7 +760,6 @@ const Views = {
       </div>
     `;
   },
-
 
   renderPacking(products, packingLogs) {
     const list = products || [];
@@ -437,7 +817,7 @@ const Views = {
                 </div>
               </div>
 
-              <div class="mt-4 pt-3 border-t grid grid-cols-2 gap-2 text-xs">
+              <div class="mt-4 pt-3 border-t flex items-center justify-between gap-2 text-xs">
                 <div>
                   <span class="text-stone-500">Harga Jual POS:</span>
                   <p class="font-bold text-stone-900">${formatRp(p.harga_jual)}</p>
@@ -446,6 +826,9 @@ const Views = {
                   <span class="text-stone-500">Estimasi HPP:</span>
                   <p class="font-bold text-emerald-700">${formatRp(p.hpp_per_pcs)}</p>
                 </div>
+                <button onclick="deleteRecord('product', ${p.id}, 'Produk ${p.sku_pos}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Produk & Resep">
+                  <i class="fa-solid fa-trash"></i>
+                </button>
               </div>
             </div>
           `).join('')}
@@ -467,10 +850,11 @@ const Views = {
                   <th class="py-2.5 px-3">Curah Terpakai</th>
                   <th class="py-2.5 px-3">Operator</th>
                   <th class="py-2.5 px-3">Catatan</th>
+                  <th class="py-2.5 px-3 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100">
-                ${logs.length === 0 ? '<tr><td colspan="7" class="py-4 text-center text-stone-400">Belum ada riwayat kemas</td></tr>' : logs.map(pk => `
+                ${logs.length === 0 ? '<tr><td colspan="8" class="py-4 text-center text-stone-400">Belum ada riwayat kemas</td></tr>' : logs.map(pk => `
                   <tr class="hover:bg-stone-50">
                     <td class="py-2.5 px-3 font-mono font-bold text-stone-800">${pk.batch_no}</td>
                     <td class="py-2.5 px-3 whitespace-nowrap">${formatDateTime(pk.tanggal)}</td>
@@ -479,6 +863,11 @@ const Views = {
                     <td class="py-2.5 px-3 font-semibold text-stone-600">${formatKg(pk.total_gram_digunakan)}</td>
                     <td class="py-2.5 px-3">${pk.operator || '-'}</td>
                     <td class="py-2.5 px-3 text-stone-500">${pk.catatan || '-'}</td>
+                    <td class="py-2.5 px-3 text-center">
+                      <button onclick="deleteRecord('packing', ${pk.id}, 'Packing ${pk.batch_no}')" class="px-2 py-1 rounded bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Riwayat Packing">
+                        <i class="fa-solid fa-trash"></i>
+                      </button>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -488,28 +877,32 @@ const Views = {
       </div>
     `;
   },
+
   renderDirectSales(directSales, products) {
     const list = directSales || [];
     const prods = products || [];
 
     const totalPcs = list.reduce((acc, s) => acc + (s.qty_pcs || 0), 0);
     const totalOmset = list.reduce((acc, s) => acc + (s.total_harga || 0), 0);
+    const unpaidList = list.filter(s => s.metode_bayar === 'Piutang' && s.status_bayar === 'BELUM_LUNAS');
+    const totalPiutangRp = unpaidList.reduce((acc, s) => acc + (s.total_harga || 0), 0);
+    const todayStr = new Date().toISOString().slice(0, 10);
 
     return `
       <div class="space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-xl font-bold text-stone-900 flex items-center gap-2">
-              <i class="fa-solid fa-cart-shopping text-teal-600"></i> Penjualan Langsung di Roastery (Direct Sales)
+              <i class="fa-solid fa-cart-shopping text-teal-600"></i> Penjualan Langsung & Piutang Roastery
             </h2>
-            <p class="text-xs text-stone-500">Pencatatan transaksi saat customer / mitra datang langsung membeli produk kemasan kopi</p>
+            <p class="text-xs text-stone-500">Pencatatan transaksi tunai, transfer, QRIS, serta piutang pelanggan dengan jatuh tempo</p>
           </div>
           <button onclick="openModal('modal-direct-sale')" class="bg-teal-600 hover:bg-teal-500 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-lg shadow flex items-center gap-2">
             <i class="fa-solid fa-plus-circle"></i> + Transaksi Jual Baru
           </button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="card-roastery p-4 border-l-4 border-l-teal-500">
             <p class="text-xs font-semibold uppercase text-stone-500">Total Kemasan Terjual</p>
             <h3 class="text-2xl font-black text-teal-700 mt-1">${totalPcs} <span class="text-xs font-normal text-stone-500">Pcs</span></h3>
@@ -519,6 +912,11 @@ const Views = {
             <p class="text-xs font-semibold uppercase text-stone-500">Total Omset Penjualan</p>
             <h3 class="text-2xl font-black text-stone-900 mt-1">${formatRp(totalOmset)}</h3>
             <p class="text-xs text-stone-500 mt-1">Pendapatan penjualan langsung</p>
+          </div>
+          <div class="card-roastery p-4 border-l-4 border-l-orange-500">
+            <p class="text-xs font-semibold uppercase text-stone-500">Piutang Belum Lunas</p>
+            <h3 class="text-2xl font-black text-orange-700 mt-1">${formatRp(totalPiutangRp)}</h3>
+            <p class="text-xs text-stone-500 mt-1">${unpaidList.length} nota menunggu pelunasan</p>
           </div>
           <div class="card-roastery p-4 border-l-4 border-l-indigo-500">
             <p class="text-xs font-semibold uppercase text-stone-500">Sisa Kemasan Siap Jual</p>
@@ -542,26 +940,48 @@ const Views = {
                   <th class="py-2.5 px-3">Customer</th>
                   <th class="py-2.5 px-3">Produk Kemasan</th>
                   <th class="py-2.5 px-3">Qty</th>
-                  <th class="py-2.5 px-3">Harga Satuan</th>
                   <th class="py-2.5 px-3">Total Bayar</th>
-                  <th class="py-2.5 px-3">Metode</th>
-                  <th class="py-2.5 px-3">Kasir</th>
+                  <th class="py-2.5 px-3">Metode &amp; Jatuh Tempo</th>
+                  <th class="py-2.5 px-3">Status</th>
+                  <th class="py-2.5 px-3 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100">
-                ${list.length === 0 ? '<tr><td colspan="9" class="py-4 text-center text-stone-400">Belum ada transaksi penjualan</td></tr>' : list.map(s => `
-                  <tr class="hover:bg-stone-50">
-                    <td class="py-2.5 px-3 font-mono font-bold text-stone-800">${s.invoice_no}</td>
-                    <td class="py-2.5 px-3 whitespace-nowrap">${formatDateTime(s.tanggal)}</td>
-                    <td class="py-2.5 px-3 font-semibold text-stone-900">${s.nama_customer}</td>
-                    <td class="py-2.5 px-3 font-bold text-teal-800">${s.nama_produk}</td>
-                    <td class="py-2.5 px-3 font-extrabold text-stone-800">${s.qty_pcs} pcs</td>
-                    <td class="py-2.5 px-3">${formatRp(s.harga_satuan)}</td>
-                    <td class="py-2.5 px-3 font-bold text-emerald-700">${formatRp(s.total_harga)}</td>
-                    <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-stone-100 font-semibold">${s.metode_bayar}</span></td>
-                    <td class="py-2.5 px-3 text-stone-500">${s.kasir || '-'}</td>
-                  </tr>
-                `).join('')}
+                ${list.length === 0 ? '<tr><td colspan="9" class="py-4 text-center text-stone-400">Belum ada transaksi penjualan</td></tr>' : list.map(s => {
+                  const isUnpaid = s.metode_bayar === 'Piutang' && s.status_bayar === 'BELUM_LUNAS';
+                  const isOverdue = isUnpaid && s.jatuh_tempo && s.jatuh_tempo < todayStr;
+                  const statusBadge = isUnpaid
+                    ? (isOverdue
+                      ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">Lewat Jatuh Tempo</span>'
+                      : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-300">Belum Lunas</span>')
+                    : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Lunas</span>';
+
+                  return `
+                    <tr class="hover:bg-stone-50">
+                      <td class="py-2.5 px-3 font-mono font-bold text-stone-800">${s.invoice_no}</td>
+                      <td class="py-2.5 px-3 whitespace-nowrap">${formatDateTime(s.tanggal)}</td>
+                      <td class="py-2.5 px-3 font-semibold text-stone-900">${s.nama_customer}</td>
+                      <td class="py-2.5 px-3 font-bold text-teal-800">${s.nama_produk}</td>
+                      <td class="py-2.5 px-3 font-extrabold text-stone-800">${s.qty_pcs} pcs</td>
+                      <td class="py-2.5 px-3 font-bold text-emerald-700">${formatRp(s.total_harga)}</td>
+                      <td class="py-2.5 px-3">
+                        <span class="px-2 py-0.5 rounded font-semibold ${s.metode_bayar === 'Piutang' ? 'bg-orange-100 text-orange-900' : 'bg-stone-100'}">${s.metode_bayar}</span>
+                        ${s.jatuh_tempo ? `<div class="text-[10px] text-stone-500 mt-0.5">Tempo: <strong>${s.jatuh_tempo}</strong></div>` : ''}
+                      </td>
+                      <td class="py-2.5 px-3">${statusBadge}</td>
+                      <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        ${isUnpaid ? `
+                          <button onclick="markSaleAsPaid(${s.id}, '${s.invoice_no}')" class="px-2 py-1 mr-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition" title="Tandai Lunas">
+                            Lunasi
+                          </button>
+                        ` : ''}
+                        <button onclick="deleteRecord('direct_sale', ${s.id}, 'Nota ${s.invoice_no}')" class="px-2 py-1 rounded bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Transaksi">
+                          <i class="fa-solid fa-trash"></i>
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -569,8 +989,6 @@ const Views = {
       </div>
     `;
   },
-
-
 
   renderPos(salesLogs, unmapped) {
     const logs = salesLogs || [];
@@ -623,7 +1041,7 @@ const Views = {
                     <span class="text-stone-400 text-[11px] ml-2">Terjual di kasir: ${u.total_qty} pcs</span>
                   </div>
                   <button onclick="openModal('modal-new-product')" class="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded text-[11px] font-bold">
-                    Daftarkan Resep & SKU
+                    Daftarkan Resep &amp; SKU
                   </button>
                 </div>
               `).join('')}
@@ -648,10 +1066,11 @@ const Views = {
                   <th class="py-2.5 px-3">Total Penjualan</th>
                   <th class="py-2.5 px-3">Sumber POS</th>
                   <th class="py-2.5 px-3">Status Stok</th>
+                  <th class="py-2.5 px-3 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100">
-                ${logs.length === 0 ? '<tr><td colspan="8" class="py-4 text-center text-stone-400">Belum ada transaksi POS</td></tr>' : logs.map(s => `
+                ${logs.length === 0 ? '<tr><td colspan="9" class="py-4 text-center text-stone-400">Belum ada transaksi POS</td></tr>' : logs.map(s => `
                   <tr class="hover:bg-stone-50">
                     <td class="py-2.5 px-3 font-mono font-bold text-stone-900">${s.order_id}</td>
                     <td class="py-2.5 px-3 whitespace-nowrap">${formatDateTime(s.tanggal)}</td>
@@ -665,6 +1084,11 @@ const Views = {
                         ${s.status === 'SUCCESS' ? '✅ Terpotong Otomatis' : '⚠️ SKU Belum Terdaftar'}
                       </span>
                     </td>
+                    <td class="py-2.5 px-3 text-center">
+                      <button onclick="deleteRecord('pos_log', ${s.id}, 'Log POS ${s.order_id}')" class="px-2 py-1 rounded bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Log POS">
+                        <i class="fa-solid fa-trash"></i>
+                      </button>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -674,7 +1098,6 @@ const Views = {
       </div>
     `;
   },
-
 
   renderMutations(mutations, activeFilter = '') {
     const list = mutations || [];
@@ -710,10 +1133,11 @@ const Views = {
                   <th class="py-2.5 px-3">Saldo Akhir</th>
                   <th class="py-2.5 px-3">Referensi</th>
                   <th class="py-2.5 px-3">Keterangan</th>
+                  <th class="py-2.5 px-3 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100">
-                ${list.length === 0 ? '<tr><td colspan="8" class="py-4 text-center text-stone-400">Belum ada mutasi stok</td></tr>' : list.map(m => {
+                ${list.length === 0 ? '<tr><td colspan="9" class="py-4 text-center text-stone-400">Belum ada mutasi stok</td></tr>' : list.map(m => {
                   const isPos = m.qty_perubahan > 0;
                   return `
                     <tr class="hover:bg-stone-50">
@@ -736,6 +1160,11 @@ const Views = {
                       </td>
                       <td class="py-2.5 px-3 font-mono text-stone-500">${m.referensi_id || '-'}</td>
                       <td class="py-2.5 px-3 text-stone-500">${m.keterangan || '-'}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <button onclick="deleteRecord('mutation', ${m.id}, 'Mutasi #${m.id}')" class="px-2 py-1 rounded bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Catatan Mutasi">
+                          <i class="fa-solid fa-trash"></i>
+                        </button>
+                      </td>
                     </tr>
                   `;
                 }).join('')}
@@ -746,6 +1175,4 @@ const Views = {
       </div>
     `;
   }
-
-
 };

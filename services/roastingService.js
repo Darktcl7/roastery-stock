@@ -127,6 +127,75 @@ export const roastingService = {
       hpp_matang_batch: parseFloat(hpp_matang_batch.toFixed(2)),
       email_alert
     };
+  },
+
+  async deleteRoastingLog(id) {
+    const logId = parseInt(id);
+    const log = await db.get('SELECT * FROM roasting_logs WHERE id = ?', [logId]);
+    if (!log) throw new Error('Riwayat batch roasting tidak ditemukan');
+
+    const rawBean = await db.get('SELECT * FROM raw_beans WHERE id = ?', [log.raw_bean_id]);
+    const roastedBean = await db.get('SELECT * FROM roasted_beans WHERE id = ?', [log.roasted_bean_id]);
+    if (!rawBean || !roastedBean) throw new Error('Data biji terkait tidak ditemukan');
+
+    if ((roastedBean.stok_gram || 0) < log.berat_matang_gram) {
+      throw new Error(
+        `Tidak dapat menghapus batch ${log.batch_no} karena sebagian biji matang (${roastedBean.nama_kopi}) sudah terpakai untuk packing atau dikirim ke cafe.`
+      );
+    }
+
+    const newRawStok = (rawBean.stok_gram || 0) + log.berat_mentah_gram;
+    const settings = await alertService.getSettings();
+    const thresholdGram = (parseFloat(settings.min_green_bean_kg) || 5.0) * 1000;
+    const resetAlert = newRawStok > thresholdGram ? 0 : (rawBean.low_stock_alert_sent || 0);
+
+    await db.run(
+      "UPDATE raw_beans SET stok_gram = ?, low_stock_alert_sent = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      [newRawStok, resetAlert, rawBean.id]
+    );
+
+    const oldRoastedStok = roastedBean.stok_gram || 0;
+    const oldRoastedHpp = roastedBean.hpp_per_gram || 0;
+    const newRoastedStok = Math.max(0, oldRoastedStok - log.berat_matang_gram);
+    const newRoastedHpp = newRoastedStok > 0
+      ? Math.max(0, ((oldRoastedStok * oldRoastedHpp) - (log.berat_matang_gram * (log.hpp_matang_per_gram || 0))) / newRoastedStok)
+      : 0;
+
+    await db.run(
+      "UPDATE roasted_beans SET stok_gram = ?, hpp_per_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      [newRoastedStok, newRoastedHpp, roastedBean.id]
+    );
+
+    await db.run('DELETE FROM roasting_logs WHERE id = ?', [logId]);
+
+    await db.run(`
+      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, ['RAW', rawBean.id, rawBean.nama_kopi, 'BATAL_ROASTING_OUT', log.berat_mentah_gram, 'gram', newRawStok, log.batch_no, `Hapus batch roasting ${log.batch_no}`]);
+
+    await db.run(`
+      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, ['ROASTED', roastedBean.id, roastedBean.nama_kopi, 'BATAL_ROASTING_IN', -log.berat_matang_gram, 'gram', newRoastedStok, log.batch_no, `Hapus batch roasting ${log.batch_no}`]);
+
+    return { success: true };
+  },
+
+  async deleteRoastedBean(id) {
+    const beanId = parseInt(id);
+    const roasted = await db.get('SELECT * FROM roasted_beans WHERE id = ?', [beanId]);
+    if (!roasted) throw new Error('Biji matang curah tidak ditemukan');
+
+    const roastRef = await db.get('SELECT COUNT(*) as total FROM roasting_logs WHERE roasted_bean_id = ?', [beanId]);
+    const recipeRef = await db.get('SELECT COUNT(*) as total FROM product_recipes WHERE roasted_bean_id = ?', [beanId]);
+    const cafeRef = await db.get('SELECT COUNT(*) as total FROM cafe_transfers WHERE roasted_bean_id = ?', [beanId]);
+
+    if ((roastRef?.total || 0) > 0 || (recipeRef?.total || 0) > 0 || (cafeRef?.total || 0) > 0) {
+      throw new Error('Tidak dapat menghapus biji matang curah yang masih terhubung dengan log roasting, resep produk, atau transfer cafe.');
+    }
+
+    await db.run('DELETE FROM roasted_beans WHERE id = ?', [beanId]);
+    return { success: true };
   }
 };
 

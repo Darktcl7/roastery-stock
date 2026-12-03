@@ -62,6 +62,30 @@ export const cafeTransferService = {
       tujuan_bar: tujuan_bar || 'Bar Espresso',
       total_nilai_modal
     };
+  },
+
+  async deleteTransfer(id) {
+    const transferId = parseInt(id);
+    const transfer = await db.get('SELECT * FROM cafe_transfers WHERE id = ?', [transferId]);
+    if (!transfer) throw new Error('Riwayat transfer cafe tidak ditemukan');
+
+    const roastedBean = await db.get('SELECT * FROM roasted_beans WHERE id = ?', [transfer.roasted_bean_id]);
+    if (!roastedBean) throw new Error('Biji matang curah terkait tidak ditemukan');
+
+    const newStok = (roastedBean.stok_gram || 0) + transfer.berat_gram;
+    await db.run(
+      "UPDATE roasted_beans SET stok_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      [newStok, roastedBean.id]
+    );
+
+    await db.run('DELETE FROM cafe_transfers WHERE id = ?', [transferId]);
+
+    await db.run(`
+      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, ['ROASTED', roastedBean.id, roastedBean.nama_kopi, 'BATAL_TRANSFER_CAFE', transfer.berat_gram, 'gram', newStok, transfer.transfer_no, `Hapus alokasi cafe ${transfer.transfer_no}`]);
+
+    return { success: true };
   }
 };
 

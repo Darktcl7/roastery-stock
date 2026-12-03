@@ -125,7 +125,7 @@ export const packingService = {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, ['PRODUCT', product.id, product.nama_produk, 'PACKING_IN', qty_pcs, 'pcs', newStok, batch_no, `Hasil kemas ${qty_pcs} pcs kemasan`]);
 
-    const rincianBahan = JSON.stringify(reqs.map(r => ({ nama: r.nama, gram: r.butuhGram, persen: r.persen })));
+    const rincianBahan = JSON.stringify(reqs.map(r => ({ roasted_bean_id: r.roasted_bean_id, nama: r.nama, gram: r.butuhGram, persen: r.persen })));
     await db.run(`
       INSERT INTO packing_logs (batch_no, tanggal, product_id, qty_pcs, total_gram_digunakan, rincian_bahan, operator, catatan)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -140,6 +140,79 @@ export const packingService = {
       stok_sekarang: newStok,
       rincian_bahan: reqs
     };
+  },
+
+  async deletePackingLog(id) {
+    const logId = parseInt(id);
+    const log = await db.get('SELECT * FROM packing_logs WHERE id = ?', [logId]);
+    if (!log) throw new Error('Riwayat packing tidak ditemukan');
+
+    const product = await db.get('SELECT * FROM products WHERE id = ?', [log.product_id]);
+    if (!product) throw new Error('Produk terkait tidak ditemukan');
+
+    if ((product.stok_pcs || 0) < log.qty_pcs) {
+      throw new Error(
+        `Tidak dapat menghapus batch packing ${log.batch_no} karena sebagian kemasan sudah terjual. ` +
+        `Stok kemasan tersisa: ${product.stok_pcs} pcs, jumlah packing: ${log.qty_pcs} pcs.`
+      );
+    }
+
+    let items = [];
+    try {
+      const parsed = JSON.parse(log.rincian_bahan || '[]');
+      if (Array.isArray(parsed)) items = parsed;
+    } catch (e) {}
+
+    for (const item of items) {
+      let rb = null;
+      if (item.roasted_bean_id) {
+        rb = await db.get('SELECT * FROM roasted_beans WHERE id = ?', [item.roasted_bean_id]);
+      } else if (item.nama) {
+        rb = await db.get('SELECT * FROM roasted_beans WHERE nama_kopi = ?', [item.nama]);
+      }
+      if (rb) {
+        const restored = (rb.stok_gram || 0) + (parseFloat(item.gram) || 0);
+        await db.run(
+          "UPDATE roasted_beans SET stok_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+          [restored, rb.id]
+        );
+        await db.run(`
+          INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, ['ROASTED', rb.id, rb.nama_kopi, 'BATAL_PACKING_OUT', parseFloat(item.gram) || 0, 'gram', restored, log.batch_no, `Hapus packing ${log.batch_no}`]);
+      }
+    }
+
+    const newStokPcs = Math.max(0, (product.stok_pcs || 0) - log.qty_pcs);
+    await db.run(
+      "UPDATE products SET stok_pcs = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      [newStokPcs, product.id]
+    );
+
+    await db.run(`
+      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, ['PRODUCT', product.id, product.nama_produk, 'BATAL_PACKING_IN', -log.qty_pcs, 'pcs', newStokPcs, log.batch_no, `Hapus packing ${log.batch_no}`]);
+
+    await db.run('DELETE FROM packing_logs WHERE id = ?', [logId]);
+    return { success: true };
+  },
+
+  async deleteProduct(id) {
+    const productId = parseInt(id);
+    const product = await db.get('SELECT * FROM products WHERE id = ?', [productId]);
+    if (!product) throw new Error('Produk tidak ditemukan');
+
+    const packRef = await db.get('SELECT COUNT(*) as total FROM packing_logs WHERE product_id = ?', [productId]);
+    const saleRef = await db.get('SELECT COUNT(*) as total FROM direct_sales WHERE product_id = ?', [productId]);
+    const posRef = await db.get('SELECT COUNT(*) as total FROM pos_sales_logs WHERE product_id = ?', [productId]);
+
+    if ((packRef?.total || 0) > 0 || (saleRef?.total || 0) > 0 || (posRef?.total || 0) > 0) {
+      throw new Error('Tidak dapat menghapus produk yang masih memiliki riwayat packing atau penjualan. Hapus riwayat terkait terlebih dahulu.');
+    }
+
+    await db.run('DELETE FROM product_recipes WHERE product_id = ?', [productId]);
+    await db.run('DELETE FROM products WHERE id = ?', [productId]);
+    return { success: true };
   }
 };
-

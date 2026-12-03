@@ -111,6 +111,30 @@ export const posService = {
       unmapped_count: unmappedCount,
       details: results
     };
+  },
+
+  async deleteSalesLog(id) {
+    const logId = parseInt(id);
+    const log = await db.get('SELECT * FROM pos_sales_logs WHERE id = ?', [logId]);
+    if (!log) throw new Error('Log transaksi POS tidak ditemukan');
+
+    if (log.status === 'SUCCESS' && log.product_id) {
+      const product = await db.get('SELECT * FROM products WHERE id = ?', [log.product_id]);
+      if (product) {
+        const newStok = (product.stok_pcs || 0) + (log.qty || 0);
+        await db.run(
+          "UPDATE products SET stok_pcs = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+          [newStok, product.id]
+        );
+        await db.run(`
+          INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, ['PRODUCT', product.id, product.nama_produk, 'BATAL_POS_SALE', log.qty || 0, 'pcs', newStok, log.order_id, `Hapus log POS ${log.order_id}`]);
+      }
+    }
+
+    await db.run('DELETE FROM pos_sales_logs WHERE id = ?', [logId]);
+    return { success: true };
   }
 };
 

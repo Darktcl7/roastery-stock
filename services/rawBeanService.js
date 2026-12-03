@@ -70,6 +70,64 @@ export const rawBeanService = {
     `, ['RAW', beanId, updated.nama_kopi, 'MASUK', berat_gram, 'gram', updated.stok_gram, `PO-${Date.now().toString().slice(-6)}`, `Green bean masuk: ${supplier || '-'}`]);
 
     return { success: true, raw_bean: updated };
+  },
+
+  async deletePurchase(id) {
+    const purchaseId = parseInt(id);
+    const purchase = await db.get('SELECT * FROM raw_bean_purchases WHERE id = ?', [purchaseId]);
+    if (!purchase) throw new Error('Riwayat pembelian tidak ditemukan');
+
+    const rawBean = await db.get('SELECT * FROM raw_beans WHERE id = ?', [purchase.raw_bean_id]);
+    if (!rawBean) throw new Error('Green bean terkait tidak ditemukan');
+
+    if ((rawBean.stok_gram || 0) < purchase.berat_gram) {
+      throw new Error(
+        `Tidak dapat menghapus pembelian ini karena sebagian stok (${rawBean.nama_kopi}) sudah terpakai roasting! ` +
+        `Sisa stok saat ini: ${(rawBean.stok_gram / 1000).toFixed(2)} Kg, berat pembelian: ${(purchase.berat_gram / 1000).toFixed(2)} Kg.`
+      );
+    }
+
+    const oldStok = rawBean.stok_gram || 0;
+    const oldHpp = rawBean.hpp_per_gram || 0;
+    const newStok = Math.max(0, oldStok - purchase.berat_gram);
+    const newHpp = newStok > 0
+      ? Math.max(0, ((oldStok * oldHpp) - purchase.harga_total) / newStok)
+      : 0;
+
+    const settings = await alertService.getSettings();
+    const thresholdGram = (parseFloat(settings.min_green_bean_kg) || 5.0) * 1000;
+    const alertFlag = newStok > thresholdGram ? 0 : (rawBean.low_stock_alert_sent || 0);
+
+    await db.run(`
+      UPDATE raw_beans
+      SET stok_gram = ?, hpp_per_gram = ?, low_stock_alert_sent = ?, updated_at = datetime('now', 'localtime')
+      WHERE id = ?
+    `, [newStok, newHpp, alertFlag, rawBean.id]);
+
+    await db.run('DELETE FROM raw_bean_purchases WHERE id = ?', [purchaseId]);
+
+    await db.run(`
+      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, ['RAW', rawBean.id, rawBean.nama_kopi, 'BATAL_MASUK', -purchase.berat_gram, 'gram', newStok, `DEL-PO-${purchaseId}`, `Hapus input pembelian #${purchaseId}`]);
+
+    return { success: true };
+  },
+
+  async deleteRawBean(id) {
+    const beanId = parseInt(id);
+    const rawBean = await db.get('SELECT * FROM raw_beans WHERE id = ?', [beanId]);
+    if (!rawBean) throw new Error('Green bean tidak ditemukan');
+
+    const purchaseRef = await db.get('SELECT COUNT(*) as total FROM raw_bean_purchases WHERE raw_bean_id = ?', [beanId]);
+    const roastRef = await db.get('SELECT COUNT(*) as total FROM roasting_logs WHERE raw_bean_id = ?', [beanId]);
+
+    if ((purchaseRef?.total || 0) > 0 || (roastRef?.total || 0) > 0) {
+      throw new Error('Tidak dapat menghapus master green bean yang masih memiliki riwayat pembelian atau roasting. Hapus riwayat terkait terlebih dahulu.');
+    }
+
+    await db.run('DELETE FROM raw_beans WHERE id = ?', [beanId]);
+    return { success: true };
   }
 };
 

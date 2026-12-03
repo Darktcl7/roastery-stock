@@ -12,7 +12,7 @@ function sendJson(res, code, data) {
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   res.end(JSON.stringify(data));
 }
@@ -42,7 +42,7 @@ export async function handleApiRequest(req, res) {
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     return res.end();
   }
@@ -136,7 +136,8 @@ export async function handleApiRequest(req, res) {
       const src = pathname.includes('webhook') ? 'POS Webhook Kasir' : (body.source || 'POS Simulator');
       return sendJson(res, 200, await posService.processWebhookPayload(body, src));
     }
-    // 8. Alert & Notifikasi Stok Menipis
+
+    // Alert & Notifikasi Stok Menipis + Piutang Jatuh Tempo
     if (pathname === '/api/alerts/low-stock' && req.method === 'GET') {
       return sendJson(res, 200, await alertService.checkLowStock());
     }
@@ -149,6 +150,52 @@ export async function handleApiRequest(req, res) {
     }
     if (pathname === '/api/alerts/test-email' && req.method === 'POST') {
       return sendJson(res, 200, await alertService.sendTestEmail());
+    }
+
+    // Dynamic ID routes (DELETE & Piutang mark-paid)
+    const matchRawPurchaseDel = pathname.match(/^\/api\/raw-beans\/purchases\/(\d+)$/);
+    if (matchRawPurchaseDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await rawBeanService.deletePurchase(matchRawPurchaseDel[1]));
+    }
+    const matchRawBeanDel = pathname.match(/^\/api\/raw-beans\/(\d+)$/);
+    if (matchRawBeanDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await rawBeanService.deleteRawBean(matchRawBeanDel[1]));
+    }
+    const matchRoastLogDel = pathname.match(/^\/api\/roasting\/logs\/(\d+)$/);
+    if (matchRoastLogDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await roastingService.deleteRoastingLog(matchRoastLogDel[1]));
+    }
+    const matchRoastedDel = pathname.match(/^\/api\/roasted-beans\/(\d+)$/);
+    if (matchRoastedDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await roastingService.deleteRoastedBean(matchRoastedDel[1]));
+    }
+    const matchCafeDel = pathname.match(/^\/api\/cafe-transfers\/(\d+)$/);
+    if (matchCafeDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await cafeTransferService.deleteTransfer(matchCafeDel[1]));
+    }
+    const matchPackingLogDel = pathname.match(/^\/api\/packing\/logs\/(\d+)$/);
+    if (matchPackingLogDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await packingService.deletePackingLog(matchPackingLogDel[1]));
+    }
+    const matchProductDel = pathname.match(/^\/api\/products\/(\d+)$/);
+    if (matchProductDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await packingService.deleteProduct(matchProductDel[1]));
+    }
+    const matchDirectSalePay = pathname.match(/^\/api\/direct-sales\/(\d+)\/pay$/);
+    if (matchDirectSalePay && req.method === 'POST') {
+      return sendJson(res, 200, await directSaleService.markPaid(matchDirectSalePay[1]));
+    }
+    const matchDirectSaleDel = pathname.match(/^\/api\/direct-sales\/(\d+)$/);
+    if (matchDirectSaleDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await directSaleService.deleteSale(matchDirectSaleDel[1]));
+    }
+    const matchPosLogDel = pathname.match(/^\/api\/pos\/logs\/(\d+)$/);
+    if (matchPosLogDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await posService.deleteSalesLog(matchPosLogDel[1]));
+    }
+    const matchMutationDel = pathname.match(/^\/api\/mutations\/(\d+)$/);
+    if (matchMutationDel && req.method === 'DELETE') {
+      return sendJson(res, 200, await reportService.deleteMutation(matchMutationDel[1]));
     }
 
     if (pathname === '/api/reset-database' && req.method === 'POST') {

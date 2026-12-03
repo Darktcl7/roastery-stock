@@ -242,6 +242,10 @@ export async function initDatabase() {
       total_harga REAL NOT NULL,
       nama_customer TEXT DEFAULT 'Pelanggan Walk-in',
       metode_bayar TEXT DEFAULT 'Tunai',
+      jatuh_tempo TEXT,
+      status_bayar TEXT NOT NULL DEFAULT 'LUNAS',
+      paid_at TEXT,
+      piutang_alert_sent INTEGER NOT NULL DEFAULT 0,
       kasir TEXT,
       catatan TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -265,6 +269,20 @@ export async function initDatabase() {
   const rawCols = await db.query('PRAGMA table_info(raw_beans)');
   if (!rawCols.some(c => c.name === 'low_stock_alert_sent')) {
     await db.run('ALTER TABLE raw_beans ADD COLUMN low_stock_alert_sent INTEGER NOT NULL DEFAULT 0');
+  }
+
+  const saleCols = await db.query('PRAGMA table_info(direct_sales)');
+  if (!saleCols.some(c => c.name === 'jatuh_tempo')) {
+    await db.run('ALTER TABLE direct_sales ADD COLUMN jatuh_tempo TEXT');
+  }
+  if (!saleCols.some(c => c.name === 'status_bayar')) {
+    await db.run("ALTER TABLE direct_sales ADD COLUMN status_bayar TEXT NOT NULL DEFAULT 'LUNAS'");
+  }
+  if (!saleCols.some(c => c.name === 'paid_at')) {
+    await db.run('ALTER TABLE direct_sales ADD COLUMN paid_at TEXT');
+  }
+  if (!saleCols.some(c => c.name === 'piutang_alert_sent')) {
+    await db.run('ALTER TABLE direct_sales ADD COLUMN piutang_alert_sent INTEGER NOT NULL DEFAULT 0');
   }
 
   initialized = true;

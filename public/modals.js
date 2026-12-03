@@ -1045,13 +1045,22 @@ function getDirectSaleModalHtml() {
             </div>
             <div>
               <label class="block font-medium mb-1">Metode Pembayaran</label>
-              <select id="sale-payment" class="w-full border rounded-lg p-2.5 bg-stone-50">
+              <select id="sale-payment" onchange="toggleDueDateField(this.value)" class="w-full border rounded-lg p-2.5 bg-stone-50">
                 <option value="Tunai">Tunai / Cash</option>
                 <option value="QRIS">QRIS</option>
                 <option value="Transfer Bank">Transfer Bank</option>
                 <option value="Debit">Kartu Debit</option>
+                <option value="Piutang">Piutang (Tempo)</option>
               </select>
             </div>
+          </div>
+
+          <div id="sale-due-date-wrapper" class="hidden p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1.5">
+            <label class="block font-bold text-xs text-amber-900">
+              <i class="fa-solid fa-calendar-day mr-1"></i> Tanggal Jatuh Tempo Piutang <span class="text-red-500">*</span>
+            </label>
+            <input type="date" id="sale-due-date" value="${new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)}" class="w-full border border-amber-300 rounded-lg p-2 bg-white font-semibold">
+            <p class="text-[11px] text-amber-700">Sistem akan memunculkan pengingat &amp; mengirim email saat mendekati (H-3) atau lewat jatuh tempo.</p>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -1137,6 +1146,15 @@ function calcDirectSaleTotal() {
   }
 }
 
+function toggleDueDateField(method) {
+  const wrap = document.getElementById('sale-due-date-wrapper');
+  const input = document.getElementById('sale-due-date');
+  if (!wrap) return;
+  const isPiutang = method === 'Piutang';
+  wrap.classList.toggle('hidden', !isPiutang);
+  if (input) input.required = isPiutang;
+}
+
 async function submitDirectSale(e) {
   e.preventDefault();
   try {
@@ -1145,11 +1163,12 @@ async function submitDirectSale(e) {
     const harga_satuan = parseFloat(document.getElementById('sale-price').value);
     const nama_customer = document.getElementById('sale-customer').value;
     const metode_bayar = document.getElementById('sale-payment').value;
+    const jatuh_tempo = metode_bayar === 'Piutang' ? document.getElementById('sale-due-date').value : null;
     const kasir = document.getElementById('sale-kasir').value;
     const tanggal = document.getElementById('sale-date').value;
     const catatan = document.getElementById('sale-notes').value;
 
-    const res = await API.saveDirectSale({ product_id, qty_pcs, harga_satuan, nama_customer, metode_bayar, kasir, tanggal, catatan });
+    const res = await API.saveDirectSale({ product_id, qty_pcs, harga_satuan, nama_customer, metode_bayar, jatuh_tempo, kasir, tanggal, catatan });
     Swal.fire({
       icon: 'success',
       title: 'Penjualan Berhasil!',
@@ -1160,6 +1179,7 @@ async function submitDirectSale(e) {
           <p><strong>Produk:</strong> ${res.nama_produk}</p>
           <p><strong>Jumlah:</strong> ${res.qty_pcs} pcs</p>
           <p><strong>Total Bayar:</strong> ${formatRp(res.total_harga)}</p>
+          <p><strong>Metode:</strong> ${res.metode_bayar}${res.jatuh_tempo ? ` (Jatuh Tempo: ${res.jatuh_tempo})` : ''}</p>
           <p><strong>Sisa Stok Kemasan:</strong> ${res.sisa_stok} pcs</p>
         </div>
       `
@@ -1171,55 +1191,105 @@ async function submitDirectSale(e) {
   }
 }
 
-// ==================== MODAL POP-UP PERINGATAN STOK MENIPIS ====================
+// ==================== MODAL POP-UP PERINGATAN STOK MENIPIS & PIUTANG ====================
 function getStockAlertModalHtml() {
   const alertData = window.state.alertData || {};
   const lowList = alertData.low_beans || [];
+  const dueList = alertData.due_receivables || [];
+  const allUnpaid = alertData.all_unpaid_receivables || [];
   const settings = alertData.settings || {};
   const wa = settings.whatsapp_number ? settings.whatsapp_number.replace(/[^0-9]/g, '') : '';
   const email = settings.alert_email || '';
 
-  let waMsg = `*PERINGATAN STOK GREEN BEAN ROASTERY*%0A`;
-  waMsg += `Halo, stok biji mentah berikut sudah di bawah batas aman (${settings.min_green_bean_kg || 5} Kg):%0A%0A`;
-  lowList.forEach((b, idx) => {
-    waMsg += `${idx+1}. *${encodeURIComponent(b.nama_kopi)}* (${b.jenis}) - Sisa: *${b.stok_kg} Kg*%0A`;
-  });
-  waMsg += `%0AMohon segera jadwalkan pembelian ulang ke supplier.`;
+  let waMsg = `*PERINGATAN ROASTERY STOCK MASTER*%0A`;
+  if (lowList.length > 0) {
+    waMsg += `%0A*Stok Green Bean Menipis (&le; ${settings.min_green_bean_kg || 5} Kg):*%0A`;
+    lowList.forEach((b, idx) => {
+      waMsg += `${idx + 1}. *${encodeURIComponent(b.nama_kopi)}* (${b.jenis}) - Sisa: *${b.stok_kg} Kg*%0A`;
+    });
+  }
+  if (dueList.length > 0) {
+    waMsg += `%0A*Piutang Jatuh Tempo / H-3:*%0A`;
+    dueList.forEach((p, idx) => {
+      const st = p.days_diff < 0 ? `Lewat ${Math.abs(p.days_diff)} hr` : (p.days_diff === 0 ? 'Hari Ini' : `H-${p.days_diff}`);
+      waMsg += `${idx + 1}. ${encodeURIComponent(p.nama_customer)} (${p.invoice_no}) - Rp ${(p.total_harga || 0).toLocaleString('id-ID')} [${st}]%0A`;
+    });
+  }
 
   const waLink = wa ? `https://wa.me/${wa}?text=${waMsg}` : `https://wa.me/?text=${waMsg}`;
-  const mailLink = `mailto:${email}?subject=${encodeURIComponent('Peringatan Stok Green Bean Menipis')}&body=${waMsg.replace(/%0A/g, '%0D%0A')}`;
+  const mailLink = `mailto:${email}?subject=${encodeURIComponent('Peringatan Stok & Jatuh Tempo Piutang Roastery')}&body=${waMsg.replace(/%0A/g, '%0D%0A')}`;
 
   return `
     <div class="modal-backdrop" onclick="if(event.target === this) closeModal()">
-      <div class="modal-box p-6 border-2 border-red-500">
+      <div class="modal-box p-6 border-2 ${alertData.count > 0 ? 'border-red-500' : 'border-emerald-500'} max-w-xl">
         <div class="flex justify-between items-center mb-4 pb-2 border-b">
-          <h3 class="text-lg font-bold text-red-600 flex items-center gap-2">
-            <i class="fa-solid fa-triangle-exclamation animate-bounce"></i> Peringatan Stok Menipis!
+          <h3 class="text-lg font-bold ${alertData.count > 0 ? 'text-red-600' : 'text-emerald-700'} flex items-center gap-2">
+            <i class="fa-solid ${alertData.count > 0 ? 'fa-triangle-exclamation animate-bounce' : 'fa-circle-check'}"></i>
+            Pusat Peringatan & Pengingat
           </h3>
           <button onclick="closeModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
         </div>
 
-        <p class="text-xs text-stone-600 mb-3">
-          Terdapat <strong>${lowList.length}</strong> jenis Green Bean yang stoknya berada di bawah batas aman (<strong>&le; ${settings.min_green_bean_kg || 5} Kg</strong>):
-        </p>
+        <div class="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+          <!-- 1. Stok Green Bean Menipis -->
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-stone-700 mb-2 flex items-center gap-1.5">
+              <i class="fa-solid fa-leaf text-emerald-600"></i> Stok Green Bean Menipis (&le; ${settings.min_green_bean_kg || 5} Kg)
+            </h4>
+            ${lowList.length === 0
+              ? `<div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">Semua stok green bean masih aman di atas batas minimum.</div>`
+              : `<div class="space-y-2">${lowList.map(b => `
+                  <div class="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between">
+                    <div>
+                      <h5 class="font-bold text-sm text-stone-900">${b.nama_kopi}</h5>
+                      <p class="text-xs text-stone-500">${b.jenis} • Origin: ${b.origin || '-'}</p>
+                    </div>
+                    <div class="text-right">
+                      <span class="text-base font-black text-red-600">${b.stok_kg} Kg</span>
+                      <p class="text-[10px] text-red-500 font-semibold">&le; ${b.threshold_kg} Kg</p>
+                    </div>
+                  </div>
+                `).join('')}</div>`}
+          </div>
 
-        <div class="space-y-2 mb-4 max-h-56 overflow-y-auto">
-          ${lowList.map(b => `
-            <div class="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between">
-              <div>
-                <h4 class="font-bold text-sm text-stone-900">${b.nama_kopi}</h4>
-                <p class="text-xs text-stone-500">${b.jenis} • Origin: ${b.origin || '-'}</p>
-              </div>
-              <div class="text-right">
-                <span class="text-base font-black text-red-600">${b.stok_kg} Kg</span>
-                <p class="text-[10px] text-red-500 font-semibold">&lt; ${b.threshold_kg} Kg</p>
-              </div>
-            </div>
-          `).join('')}
+          <!-- 2. Pengingat Piutang Jatuh Tempo -->
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-stone-700 mb-2 flex items-center gap-1.5">
+              <i class="fa-solid fa-clock text-orange-600"></i> Pengingat Piutang Jatuh Tempo (${allUnpaid.length} Nota Belum Lunas)
+            </h4>
+            ${allUnpaid.length === 0
+              ? `<div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">Tidak ada piutang yang belum lunas.</div>`
+              : `<div class="space-y-2">${allUnpaid.map(p => {
+                  const badge = p.days_diff < 0
+                    ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white">Lewat ${Math.abs(p.days_diff)} hari</span>`
+                    : (p.days_diff === 0
+                      ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-600 text-white">Jatuh Tempo Hari Ini</span>`
+                      : (p.days_diff <= 3
+                        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">H-${p.days_diff}</span>`
+                        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-200 text-stone-700">${p.days_diff} hari lagi</span>`));
+                  return `
+                    <div class="p-3 ${p.days_diff <= 3 ? 'bg-orange-50 border-orange-300' : 'bg-stone-50 border-stone-200'} border rounded-xl flex items-center justify-between gap-2">
+                      <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="font-bold text-sm text-stone-900">${p.nama_customer}</span>
+                          ${badge}
+                        </div>
+                        <p class="text-[11px] text-stone-600">${p.invoice_no} • ${p.nama_produk} (${p.qty_pcs} pcs) • Tempo: <strong>${p.jatuh_tempo || '-'}</strong></p>
+                      </div>
+                      <div class="text-right flex flex-col items-end gap-1">
+                        <span class="font-black text-sm text-stone-900">${formatRp(p.total_harga)}</span>
+                        <button type="button" onclick="closeModal(); markSaleAsPaid(${p.id}, '${p.invoice_no}')" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-bold">
+                          Tandai Lunas
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}</div>`}
+          </div>
         </div>
 
-        <div class="space-y-2 pt-2 border-t border-stone-200">
-          <label class="block text-xs font-bold text-stone-700 uppercase">Kirim Notifikasi Peringatan:</label>
+        <div class="space-y-2 pt-3 mt-3 border-t border-stone-200">
+          <label class="block text-xs font-bold text-stone-700 uppercase">Kirim Ringkasan Peringatan:</label>
           <div class="grid grid-cols-2 gap-2">
             <a href="${waLink}" target="_blank" class="p-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow">
               <i class="fa-brands fa-whatsapp text-sm"></i> Kirim WhatsApp
@@ -1232,7 +1302,7 @@ function getStockAlertModalHtml() {
 
         <div class="pt-4 flex justify-between items-center">
           <button type="button" onclick="closeModal(); openModal('modal-alert-settings')" class="text-xs text-stone-500 hover:text-stone-800 underline">
-            <i class="fa-solid fa-gear"></i> Atur Batas Kg & Nomor WA
+            <i class="fa-solid fa-gear"></i> Atur Batas Kg, Email &amp; WA
           </button>
           <button type="button" onclick="closeModal()" class="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-800 font-semibold rounded-lg text-xs">
             Tutup
