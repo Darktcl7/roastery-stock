@@ -3,168 +3,180 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Roastery Stock Master - Manajemen Stok & Integrasi POS</title>
+  <title>Ja'o Coffee Lab and Roastery - Manajemen Stok &amp; POS</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=3.0">
+  <link rel="stylesheet" href="style.css?v=4.0">
 </head>
-<body class="bg-stone-100 text-stone-800 min-h-screen flex flex-col font-sans pb-20 md:pb-6">
+<body class="bg-stone-100 text-stone-800 min-h-screen flex flex-col font-sans pb-6">
 
-  <!-- Header -->
-  <header class="bg-stone-900 text-amber-50 shadow-md sticky top-0 z-40 border-b border-amber-900/40">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center space-x-2.5">
-          <div class="h-9 sm:h-10 px-2.5 rounded-xl bg-stone-950 border border-amber-500/30 flex items-center justify-center shadow-lg flex-shrink-0">
-            <img src="logo.png" alt="Logo Roastery" class="h-6 sm:h-7 w-auto object-contain">
-          </div>
-          <div class="min-w-0">
-            <h1 class="text-base sm:text-xl font-bold tracking-tight text-white flex items-center gap-1.5 truncate">
-              Roastery Stock
-              <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Sync</span>
-            </h1>
-            <p class="text-[11px] text-stone-400 truncate hidden sm:block">Sistem Stok Biji Kopi, Susut Sangrai & Otomasi Cafe</p>
-          </div>
+  <!-- Login Screen -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-stone-950 via-stone-900 to-amber-950 p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
+      <div class="bg-stone-900 p-6 text-center border-b border-amber-500/20">
+        <div class="inline-flex px-4 py-2 rounded-xl bg-stone-950 border border-amber-500/30 mb-3">
+          <img src="logo.png" alt="Logo Roastery" class="h-10 w-auto object-contain">
         </div>
-
-        <!-- Desktop Action Buttons -->
-        <div class="hidden lg:flex items-center gap-2">
-          <button onclick="openModal('modal-raw-purchase')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
-            <i class="fa-solid fa-plus-circle"></i> Biji Masuk
-          </button>
-          <button onclick="openModal('modal-roasting')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
-            <i class="fa-solid fa-fire-burner"></i> Roasting
-          </button>
-          <button onclick="openModal('modal-cafe-transfer')" class="bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
-            <i class="fa-solid fa-mug-saucer"></i> Ke Cafe
-          </button>
-          <button onclick="openModal('modal-packing')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
-            <i class="fa-solid fa-box-open"></i> Kemas
-          </button>
-          <button onclick="openModal('modal-direct-sale')" class="bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
-            <i class="fa-solid fa-cart-shopping"></i> Jual
-          </button>
-          <button onclick="openModal('modal-stock-alert')" class="relative bg-stone-800 hover:bg-stone-700 text-amber-400 text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Peringatan Stok">
-            <i class="fa-solid fa-bell"></i>
-            <span class="alert-count-badge hidden absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-pulse">0</span>
-          </button>
-          <button onclick="confirmResetDatabase()" class="bg-stone-800 hover:bg-red-700 text-stone-300 hover:text-white text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Reset Database">
-            <i class="fa-solid fa-trash-can"></i>
-          </button>
-        </div>
-
-        <!-- Mobile Header Quick Trigger -->
-        <div class="flex items-center gap-1.5 lg:hidden">
-          <button onclick="openModal('modal-stock-alert')" class="relative bg-stone-800 text-amber-400 text-xs p-2 rounded-lg border border-stone-700">
-            <i class="fa-solid fa-bell"></i>
-            <span class="alert-count-badge hidden absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-pulse">0</span>
-          </button>
-          <button onclick="toggleMobileActions()" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow">
-            <i class="fa-solid fa-bolt"></i> Menu Cepat
-          </button>
-          <button onclick="confirmResetDatabase()" class="bg-stone-800 hover:bg-red-700 text-stone-300 text-xs p-2 rounded-lg border border-stone-700">
-            <i class="fa-solid fa-trash-can"></i>
-          </button>
-        </div>
+        <h1 class="text-xl font-bold text-white">Ja'o Coffee Lab and Roastery</h1>
+        <p class="text-xs text-stone-400 mt-1">Masuk sesuai hak akses Admin atau Pegawai</p>
       </div>
-
-      <!-- Mobile Dropdown / Quick Actions Panel -->
-      <div id="mobile-action-panel" class="hidden lg:hidden mt-3 pt-3 border-t border-stone-800 grid grid-cols-3 gap-2">
-        <button onclick="openModal('modal-raw-purchase'); toggleMobileActions()" class="bg-emerald-600 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
-          <i class="fa-solid fa-plus-circle block text-sm mb-0.5"></i> Biji Masuk
+      <form onsubmit="handleLogin(event)" class="p-6 space-y-4 text-sm">
+        <div>
+          <label class="block font-semibold text-stone-700 mb-1">Username</label>
+          <input type="text" id="login-username" required autocomplete="username" placeholder="admin atau pegawai" class="w-full border rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500">
+        </div>
+        <div>
+          <label class="block font-semibold text-stone-700 mb-1">Password</label>
+          <input type="password" id="login-password" required autocomplete="current-password" placeholder="Masukkan password" class="w-full border rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500">
+        </div>
+        <div id="login-error" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
+        <button type="submit" id="btn-login-submit" class="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg shadow transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Sistem
         </button>
-        <button onclick="openModal('modal-roasting'); toggleMobileActions()" class="bg-amber-600 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
-          <i class="fa-solid fa-fire block text-sm mb-0.5"></i> Roasting
-        </button>
-        <button onclick="openModal('modal-cafe-transfer'); toggleMobileActions()" class="bg-orange-600 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
-          <i class="fa-solid fa-mug-saucer block text-sm mb-0.5"></i> Ke Cafe
-        </button>
-        <button onclick="openModal('modal-packing'); toggleMobileActions()" class="bg-indigo-600 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
-          <i class="fa-solid fa-box-open block text-sm mb-0.5"></i> Kemas
-        </button>
-        <button onclick="openModal('modal-direct-sale'); toggleMobileActions()" class="bg-teal-600 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
-          <i class="fa-solid fa-cart-shopping block text-sm mb-0.5"></i> Jual
-        </button>
-        <button onclick="openModal('modal-new-product'); toggleMobileActions()" class="bg-stone-700 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
-          <i class="fa-solid fa-plus block text-sm mb-0.5"></i> Resep Baru
-        </button>
-      </div>
+        <div class="p-3 bg-stone-50 border border-stone-200 rounded-xl text-[11px] text-stone-600 space-y-1">
+          <div class="font-bold text-stone-700">Akun Default Awal:</div>
+          <div>• <strong>Admin</strong> (akses penuh): <code class="bg-stone-200 px-1 rounded">admin</code> / <code class="bg-stone-200 px-1 rounded">admin123</code></div>
+          <div>• <strong>Pegawai</strong> (Roasting, Bar Cafe, Packing, Penjualan): <code class="bg-stone-200 px-1 rounded">pegawai</code> / <code class="bg-stone-200 px-1 rounded">pegawai123</code></div>
+        </div>
+      </form>
     </div>
+  </div>
 
-    <!-- Navigation Tabs (Scrollable pill tabs) -->
-    <nav class="bg-stone-800 border-t border-stone-700/60 px-2 sm:px-6 lg:px-8">
-      <div class="max-w-7xl mx-auto flex space-x-1 overflow-x-auto text-xs font-medium py-1.5 no-scrollbar">
-        <button onclick="switchTab('dashboard')" id="tab-btn-dashboard" class="nav-tab active">
-          <i class="fa-solid fa-chart-pie mr-1"></i> Dashboard
-        </button>
-        <button onclick="switchTab('raw')" id="tab-btn-raw" class="nav-tab">
-          <i class="fa-solid fa-leaf mr-1 text-emerald-400"></i> Green Bean
-        </button>
-        <button onclick="switchTab('roasted')" id="tab-btn-roasted" class="nav-tab">
-          <i class="fa-solid fa-fire mr-1 text-amber-400"></i> Roasting
-        </button>
-        <button onclick="switchTab('cafe')" id="tab-btn-cafe" class="nav-tab">
-          <i class="fa-solid fa-mug-saucer mr-1 text-orange-400"></i> Bar Cafe
-        </button>
-        <button onclick="switchTab('packing')" id="tab-btn-packing" class="nav-tab">
-          <i class="fa-solid fa-boxes-stacked mr-1 text-indigo-400"></i> Packing
-        </button>
-        <button onclick="switchTab('sales')" id="tab-btn-sales" class="nav-tab">
-          <i class="fa-solid fa-cart-shopping mr-1 text-teal-400"></i> Penjualan
-        </button>
-        <button onclick="switchTab('pos')" id="tab-btn-pos" class="nav-tab">
-          <i class="fa-solid fa-cash-register mr-1 text-rose-400"></i> POS Kasir
-        </button>
-        <button onclick="switchTab('mutations')" id="tab-btn-mutations" class="nav-tab">
-          <i class="fa-solid fa-clock-rotate-left mr-1 text-sky-400"></i> Mutasi
-        </button>
+  <!-- App Shell (Shown after login) -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+    <!-- Header -->
+    <header class="bg-stone-900 text-amber-50 shadow-md sticky top-0 z-40 border-b border-amber-900/40">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center space-x-2.5 min-w-0">
+            <div class="h-9 sm:h-10 px-2.5 rounded-xl bg-stone-950 border border-amber-500/30 flex items-center justify-center shadow-lg flex-shrink-0">
+              <img src="logo.png" alt="Logo Roastery" class="h-6 sm:h-7 w-auto object-contain">
+            </div>
+            <div class="min-w-0">
+              <h1 class="text-sm sm:text-lg font-bold tracking-tight text-white flex items-center gap-1.5 truncate">
+                Ja'o Coffee Lab and Roastery
+                <span id="user-role-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Sync</span>
+              </h1>
+              <p id="user-greeting" class="text-[11px] text-stone-400 truncate hidden sm:block">Sistem Stok Biji Kopi, Susut Sangrai & Otomasi Cafe</p>
+            </div>
+          </div>
+
+          <!-- Desktop Action Buttons -->
+          <div class="hidden lg:flex items-center gap-1.5">
+            <button data-role="admin" onclick="openModal('modal-raw-purchase')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-2.5 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+              <i class="fa-solid fa-plus-circle"></i> Biji Masuk
+            </button>
+            <button onclick="openModal('modal-roasting')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-2.5 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+              <i class="fa-solid fa-fire-burner"></i> Roasting
+            </button>
+            <button onclick="openModal('modal-cafe-transfer')" class="bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold px-2.5 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+              <i class="fa-solid fa-mug-saucer"></i> Ke Cafe
+            </button>
+            <button onclick="openModal('modal-packing')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-2.5 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+              <i class="fa-solid fa-box-open"></i> Kemas
+            </button>
+            <button onclick="openModal('modal-direct-sale')" class="bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold px-2.5 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+              <i class="fa-solid fa-cart-shopping"></i> Jual
+            </button>
+            <button data-role="admin" onclick="openModal('modal-stock-alert')" class="relative bg-stone-800 hover:bg-stone-700 text-amber-400 text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Peringatan Stok & Piutang">
+              <i class="fa-solid fa-bell"></i>
+              <span class="alert-count-badge hidden absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-pulse">0</span>
+            </button>
+            <button data-role="admin" onclick="openModal('modal-users')" class="bg-stone-800 hover:bg-stone-700 text-sky-300 text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Kelola Akun & Hak Akses">
+              <i class="fa-solid fa-users-gear"></i>
+            </button>
+            <button onclick="openModal('modal-change-password')" class="bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Ganti Password">
+              <i class="fa-solid fa-key"></i>
+            </button>
+            <button data-role="admin" onclick="confirmResetDatabase()" class="bg-stone-800 hover:bg-red-700 text-stone-300 hover:text-white text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Reset Database">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+            <button onclick="logout()" class="bg-stone-800 hover:bg-rose-700 text-rose-300 hover:text-white text-xs px-2.5 py-2 rounded-lg border border-stone-700 transition" title="Keluar / Logout">
+              <i class="fa-solid fa-right-from-bracket"></i>
+            </button>
+          </div>
+
+          <!-- Mobile Header Quick Trigger (hanya akun & utilitas, tanpa duplikasi tombol menu) -->
+          <div class="flex items-center gap-1.5 lg:hidden">
+            <button data-role="admin" onclick="openModal('modal-stock-alert')" class="relative bg-stone-800 text-amber-400 text-xs p-2 rounded-lg border border-stone-700" title="Peringatan">
+              <i class="fa-solid fa-bell"></i>
+              <span class="alert-count-badge hidden absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-pulse">0</span>
+            </button>
+            <button onclick="toggleMobileActions()" class="bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs px-2.5 py-2 rounded-lg border border-stone-700 flex items-center gap-1.5">
+              <i class="fa-solid fa-sliders"></i> Akun
+            </button>
+            <button onclick="logout()" class="bg-stone-800 hover:bg-rose-700 text-rose-300 text-xs p-2 rounded-lg border border-stone-700" title="Logout">
+              <i class="fa-solid fa-right-from-bracket"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mobile Account / Utility Dropdown (tanpa tombol duplikat) -->
+        <div id="mobile-action-panel" class="hidden lg:hidden mt-3 pt-3 border-t border-stone-800 flex flex-wrap gap-2">
+          <button data-role="admin" onclick="openModal('modal-users'); toggleMobileActions()" class="flex-1 min-w-[110px] bg-sky-700 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
+            <i class="fa-solid fa-users-gear mr-1"></i> Kelola Akun
+          </button>
+          <button onclick="openModal('modal-change-password'); toggleMobileActions()" class="flex-1 min-w-[110px] bg-stone-700 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
+            <i class="fa-solid fa-key mr-1"></i> Ganti Sandi
+          </button>
+          <button data-role="admin" onclick="confirmResetDatabase(); toggleMobileActions()" class="flex-1 min-w-[110px] bg-red-700 text-white text-[11px] font-bold p-2 rounded-lg text-center shadow">
+            <i class="fa-solid fa-trash-can mr-1"></i> Reset DB
+          </button>
+        </div>
       </div>
-    </nav>
-  </header>
 
-  <!-- Main Content Container -->
-  <main class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 w-full" id="main-content">
-    <!-- Konten halaman dimuat dinamis oleh app.js -->
-  </main>
+      <!-- Navigation Tabs (Scrollable pill tabs) -->
+      <nav class="bg-stone-800 border-t border-stone-700/60 px-2 sm:px-6 lg:px-8">
+        <div class="max-w-7xl mx-auto flex space-x-1 overflow-x-auto text-xs font-medium py-1.5 no-scrollbar">
+          <button data-role="admin" onclick="switchTab('dashboard')" id="tab-btn-dashboard" class="nav-tab active">
+            <i class="fa-solid fa-chart-pie mr-1"></i> Dashboard
+          </button>
+          <button data-role="admin" onclick="switchTab('raw')" id="tab-btn-raw" class="nav-tab">
+            <i class="fa-solid fa-leaf mr-1 text-emerald-400"></i> Green Bean
+          </button>
+          <button onclick="switchTab('roasted')" id="tab-btn-roasted" class="nav-tab">
+            <i class="fa-solid fa-fire mr-1 text-amber-400"></i> Roasting
+          </button>
+          <button onclick="switchTab('cafe')" id="tab-btn-cafe" class="nav-tab">
+            <i class="fa-solid fa-mug-saucer mr-1 text-orange-400"></i> Bar Cafe
+          </button>
+          <button onclick="switchTab('packing')" id="tab-btn-packing" class="nav-tab">
+            <i class="fa-solid fa-boxes-stacked mr-1 text-indigo-400"></i> Packing
+          </button>
+          <button onclick="switchTab('sales')" id="tab-btn-sales" class="nav-tab">
+            <i class="fa-solid fa-cart-shopping mr-1 text-teal-400"></i> Penjualan
+          </button>
+          <button data-role="admin" onclick="switchTab('pos')" id="tab-btn-pos" class="nav-tab">
+            <i class="fa-solid fa-cash-register mr-1 text-rose-400"></i> POS Kasir
+          </button>
+          <button data-role="admin" onclick="switchTab('mutations')" id="tab-btn-mutations" class="nav-tab">
+            <i class="fa-solid fa-clock-rotate-left mr-1 text-sky-400"></i> Mutasi
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 w-full" id="main-content">
+      <!-- Konten halaman dimuat dinamis oleh app.js -->
+    </main>
+
+    <!-- Footer -->
+    <footer class="hidden md:block bg-stone-900 text-stone-400 text-xs py-4 border-t border-stone-800 text-center">
+      <p>Ja'o Coffee Lab and Roastery</p>
+    </footer>
+  </div>
 
   <!-- Modals Container -->
   <div id="modal-container"></div>
 
-  <!-- Mobile Bottom Floating Navigation Bar -->
-  <div class="fixed bottom-0 inset-x-0 bg-stone-900 border-t border-stone-800 z-30 md:hidden px-2 py-1.5 flex justify-around items-center text-[10px] text-stone-400 shadow-2xl">
-    <button onclick="switchTab('dashboard')" class="flex flex-col items-center p-1 hover:text-amber-400">
-      <i class="fa-solid fa-chart-pie text-sm"></i>
-      <span class="mt-0.5">Home</span>
-    </button>
-    <button onclick="switchTab('roasted')" class="flex flex-col items-center p-1 hover:text-amber-400">
-      <i class="fa-solid fa-fire text-sm text-amber-400"></i>
-      <span class="mt-0.5">Sangrai</span>
-    </button>
-    <button onclick="openModal('modal-cafe-transfer')" class="w-10 h-10 rounded-full bg-orange-600 text-white flex items-center justify-center -mt-4 shadow-lg shadow-orange-600/50">
-      <i class="fa-solid fa-mug-saucer text-base"></i>
-    </button>
-    <button onclick="switchTab('packing')" class="flex flex-col items-center p-1 hover:text-amber-400">
-      <i class="fa-solid fa-box-open text-sm text-indigo-400"></i>
-      <span class="mt-0.5">Kemas</span>
-    </button>
-    <button onclick="openModal('modal-direct-sale')" class="flex flex-col items-center p-1 hover:text-amber-400">
-      <i class="fa-solid fa-cart-shopping text-sm text-teal-400"></i>
-      <span class="mt-0.5">Kasir</span>
-    </button>
-  </div>
-
-  <!-- Footer -->
-  <footer class="hidden md:block bg-stone-900 text-stone-400 text-xs py-4 border-t border-stone-800 text-center">
-    <p>Roastery Stock Management & Cafe Integration System</p>
-  </footer>
-
-  <script src="api.js?v=3.0"></script>
-  <script src="modals.js?v=3.0"></script>
-  <script src="views.js?v=3.0"></script>
-  <script src="app.js?v=3.0"></script>
+  <script src="api.js?v=4.0"></script>
+  <script src="modals.js?v=4.0"></script>
+  <script src="views.js?v=4.0"></script>
+  <script src="app.js?v=4.0"></script>
   <script>
     function toggleMobileActions() {
       const el = document.getElementById('mobile-action-panel');

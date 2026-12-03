@@ -1,5 +1,9 @@
-// Main Application Logic & State Controller
+// Main Application Logic & State Controller (with Admin / Pegawai RBAC)
+const PEGAWAI_TABS = ['roasted', 'cafe', 'packing', 'sales'];
+
 window.state = {
+  user: null,
+  users: [],
   activeTab: 'dashboard',
   stats: {},
   rawBeans: [],
@@ -28,40 +32,137 @@ window.state = {
   }
 };
 
-async function loadAllData() {
+function isCurrentUserAdmin() {
+  return window.state.user?.role === 'admin';
+}
+
+window.showLoginScreen = function() {
+  window.state.user = null;
+  document.getElementById('login-screen')?.classList.remove('hidden');
+  document.getElementById('app-shell')?.classList.add('hidden');
+  document.getElementById('modal-container').innerHTML = '';
+};
+
+function showAppShell(user) {
+  window.state.user = user;
+  document.getElementById('login-screen')?.classList.add('hidden');
+  document.getElementById('app-shell')?.classList.remove('hidden');
+
+  const roleBadge = document.getElementById('user-role-badge');
+  const greeting = document.getElementById('user-greeting');
+  if (roleBadge) {
+    roleBadge.innerText = user.role === 'admin' ? 'ADMIN' : 'PEGAWAI';
+    roleBadge.className = user.role === 'admin'
+      ? 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+      : 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40';
+  }
+  if (greeting) {
+    greeting.innerText = `Login: ${user.nama_lengkap} (${user.username})`;
+  }
+
+  applyRoleAccess();
+}
+
+function applyRoleAccess() {
+  const admin = isCurrentUserAdmin();
+  document.querySelectorAll('[data-role="admin"]').forEach(el => {
+    if (admin) el.classList.remove('hidden');
+    else el.classList.add('hidden');
+  });
+
+  if (!admin && !PEGAWAI_TABS.includes(window.state.activeTab)) {
+    window.state.activeTab = 'roasted';
+  }
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  const username = document.getElementById('login-username')?.value || '';
+  const password = document.getElementById('login-password')?.value || '';
+  const errEl = document.getElementById('login-error');
+  const btn = document.getElementById('btn-login-submit');
+  if (errEl) errEl.classList.add('hidden');
+  if (btn) btn.disabled = true;
+
   try {
-    const [stats, rawBeans, purchases, roastedBeans, roastLogs, products, packingLogs, cafeTransfers, directSales, posLogs, unmappedPos, alertData, mutations] = await Promise.all([
-      API.getStats(),
-      API.getRawBeans(),
-      API.getPurchases(),
-      API.getRoastedBeans(),
-      API.getRoastLogs(),
-      API.getProducts(),
-      API.getPackingLogs(),
-      API.getCafeTransfers(),
-      API.getDirectSales(),
-      API.getPosLogs().catch(() => []),
-      API.getUnmappedPos().catch(() => []),
-      API.getAlerts().catch(() => ({ count: 0, has_alert: false, has_any_alert: false, low_beans: [], due_receivables: [], all_unpaid_receivables: [], settings: {} })),
-      API.getMutations(window.state.mutationFilter)
-    ]);
+    const res = await API.login(username, password);
+    API.setToken(res.token);
+    window.state.activeTab = res.user.role === 'admin' ? 'dashboard' : 'roasted';
+    showAppShell(res.user);
+    await window.refreshAppData();
+  } catch (err) {
+    if (errEl) {
+      errEl.innerText = err.message;
+      errEl.classList.remove('hidden');
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 
-    window.state.stats = stats;
-    window.state.rawBeans = rawBeans;
-    window.state.purchases = purchases;
-    window.state.roastedBeans = roastedBeans;
-    window.state.roastLogs = roastLogs;
-    window.state.products = products;
-    window.state.packingLogs = packingLogs;
-    window.state.cafeTransfers = cafeTransfers;
-    window.state.directSales = directSales;
-    window.state.posLogs = posLogs;
-    window.state.unmappedPos = unmappedPos;
-    window.state.alertData = alertData;
-    window.state.mutations = mutations;
+function logout() {
+  API.setToken('');
+  window.showLoginScreen();
+  const pw = document.getElementById('login-password');
+  if (pw) pw.value = '';
+}
 
-    // Trigger Mobile Pop-up / Browser Notification jika ada stok menipis atau piutang jatuh tempo
-    checkAndTriggerStockAlerts(alertData);
+async function loadAllData() {
+  if (!window.state.user) return;
+  try {
+    const admin = isCurrentUserAdmin();
+
+    if (admin) {
+      const [stats, rawBeans, purchases, roastedBeans, roastLogs, products, packingLogs, cafeTransfers, directSales, posLogs, unmappedPos, alertData, mutations] = await Promise.all([
+        API.getStats(),
+        API.getRawBeans(),
+        API.getPurchases(),
+        API.getRoastedBeans(),
+        API.getRoastLogs(),
+        API.getProducts(),
+        API.getPackingLogs(),
+        API.getCafeTransfers(),
+        API.getDirectSales(),
+        API.getPosLogs().catch(() => []),
+        API.getUnmappedPos().catch(() => []),
+        API.getAlerts().catch(() => ({ count: 0, has_alert: false, has_any_alert: false, low_beans: [], due_receivables: [], all_unpaid_receivables: [], settings: {} })),
+        API.getMutations(window.state.mutationFilter)
+      ]);
+
+      window.state.stats = stats;
+      window.state.rawBeans = rawBeans;
+      window.state.purchases = purchases;
+      window.state.roastedBeans = roastedBeans;
+      window.state.roastLogs = roastLogs;
+      window.state.products = products;
+      window.state.packingLogs = packingLogs;
+      window.state.cafeTransfers = cafeTransfers;
+      window.state.directSales = directSales;
+      window.state.posLogs = posLogs;
+      window.state.unmappedPos = unmappedPos;
+      window.state.alertData = alertData;
+      window.state.mutations = mutations;
+
+      checkAndTriggerStockAlerts(alertData);
+    } else {
+      const [rawBeans, roastedBeans, roastLogs, products, packingLogs, cafeTransfers, directSales] = await Promise.all([
+        API.getRawBeans(),
+        API.getRoastedBeans(),
+        API.getRoastLogs(),
+        API.getProducts(),
+        API.getPackingLogs(),
+        API.getCafeTransfers(),
+        API.getDirectSales()
+      ]);
+
+      window.state.rawBeans = rawBeans;
+      window.state.roastedBeans = roastedBeans;
+      window.state.roastLogs = roastLogs;
+      window.state.products = products;
+      window.state.packingLogs = packingLogs;
+      window.state.cafeTransfers = cafeTransfers;
+      window.state.directSales = directSales;
+    }
   } catch (err) {
     console.error('Gagal memuat data:', err);
   }
@@ -77,7 +178,6 @@ function checkAndTriggerStockAlerts(alertData) {
 
   updateNotificationBadge(totalCount);
 
-  // Batasi agar pop-up tidak spam setiap detik (interval min 5 menit)
   const now = Date.now();
   if (now - lastAlertCheckTime > 300000) {
     lastAlertCheckTime = now;
@@ -92,7 +192,7 @@ function checkAndTriggerStockAlerts(alertData) {
           parts.push(`${alertData.due_receivables.length} piutang jatuh tempo / H-3`);
         }
         if (parts.length > 0) {
-          new Notification('⚠️ Pengingat Roastery Stock Master', {
+          new Notification("⏰ Pengingat Ja'o Coffee Lab and Roastery", {
             body: parts.join(' & '),
             icon: 'favicon.png'
           });
@@ -116,11 +216,13 @@ function updateNotificationBadge(count) {
 
 function renderActiveView() {
   const container = document.getElementById('main-content');
-  if (!container) return;
+  if (!container || !window.state.user) return;
 
+  if (!isCurrentUserAdmin() && !PEGAWAI_TABS.includes(window.state.activeTab)) {
+    window.state.activeTab = 'roasted';
+  }
   const tab = window.state.activeTab;
 
-  // Update navbar active style
   document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
   const activeBtn = document.getElementById(`tab-btn-${tab}`);
   if (activeBtn) activeBtn.classList.add('active');
@@ -154,19 +256,21 @@ function renderActiveView() {
       container.innerHTML = Views.renderMutations(window.state.mutations, window.state.mutationFilter);
       break;
     default:
-      container.innerHTML = Views.renderDashboard(window.state.stats);
-      if (typeof Views.initDashboardCharts === 'function') {
-        Views.initDashboardCharts(window.state.stats);
-      }
+      container.innerHTML = Views.renderRoasting(window.state.roastedBeans, window.state.roastLogs);
   }
 }
 
 async function switchTab(tabName) {
+  if (!isCurrentUserAdmin() && !PEGAWAI_TABS.includes(tabName)) {
+    Swal.fire({ icon: 'warning', title: 'Akses Dibatasi', text: 'Menu tersebut hanya dapat diakses oleh Admin.' });
+    return;
+  }
   window.state.activeTab = tabName;
   renderActiveView();
 }
 
 async function filterMutations(type) {
+  if (!isCurrentUserAdmin()) return;
   window.state.mutationFilter = type;
   try {
     window.state.mutations = await API.getMutations(type);
@@ -244,6 +348,7 @@ async function markSaleAsPaid(id, invoiceNo = '') {
 }
 
 async function confirmResetDatabase() {
+  if (!isCurrentUserAdmin()) return;
   const result = await Swal.fire({
     title: 'Kosongkan Semua Data?',
     text: 'Semua data stok biji mentah, curah, kemasan, riwayat sangrai, dan penjualan akan dihapus dari nol.',
@@ -266,7 +371,19 @@ async function confirmResetDatabase() {
   }
 }
 
-// Initial boot
+// Initial boot: check saved token
 document.addEventListener('DOMContentLoaded', async () => {
-  await window.refreshAppData();
+  const token = API.getToken();
+  if (!token) {
+    window.showLoginScreen();
+    return;
+  }
+  try {
+    const res = await API.getMe();
+    window.state.activeTab = res.user.role === 'admin' ? 'dashboard' : 'roasted';
+    showAppShell(res.user);
+    await window.refreshAppData();
+  } catch (e) {
+    window.showLoginScreen();
+  }
 });

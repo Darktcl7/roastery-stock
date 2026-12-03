@@ -264,6 +264,16 @@ export async function initDatabase() {
 
     INSERT OR IGNORE INTO alert_settings (id, min_green_bean_kg, whatsapp_number, alert_email, enable_browser_push)
     VALUES (1, 5.0, '', '', 1);
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      nama_lengkap TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'pegawai',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
   `);
 
   const rawCols = await db.query('PRAGMA table_info(raw_beans)');

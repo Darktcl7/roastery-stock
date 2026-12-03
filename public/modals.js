@@ -3,7 +3,14 @@ function closeModal() {
   document.getElementById('modal-container').innerHTML = '';
 }
 
+const ADMIN_MODALS = ['modal-raw-purchase', 'modal-pos-sim', 'modal-new-product', 'modal-stock-alert', 'modal-alert-settings', 'modal-users'];
+
 function openModal(id, ctx = null) {
+  if (ADMIN_MODALS.includes(id) && window.state.user?.role !== 'admin') {
+    Swal.fire({ icon: 'warning', title: 'Akses Dibatasi', text: 'Fitur ini hanya dapat diakses oleh Admin.' });
+    return;
+  }
+
   const container = document.getElementById('modal-container');
   if (id === 'modal-raw-purchase') {
     container.innerHTML = getRawPurchaseModalHtml();
@@ -28,6 +35,11 @@ function openModal(id, ctx = null) {
     container.innerHTML = getStockAlertModalHtml();
   } else if (id === 'modal-alert-settings') {
     container.innerHTML = getAlertSettingsModalHtml();
+  } else if (id === 'modal-users') {
+    container.innerHTML = getUsersModalHtml();
+    loadUsersIntoModal();
+  } else if (id === 'modal-change-password') {
+    container.innerHTML = getChangePasswordModalHtml();
   }
 }
 
@@ -1201,7 +1213,7 @@ function getStockAlertModalHtml() {
   const wa = settings.whatsapp_number ? settings.whatsapp_number.replace(/[^0-9]/g, '') : '';
   const email = settings.alert_email || '';
 
-  let waMsg = `*PERINGATAN ROASTERY STOCK MASTER*%0A`;
+  let waMsg = `*PERINGATAN JA'O COFFEE LAB AND ROASTERY*%0A`;
   if (lowList.length > 0) {
     waMsg += `%0A*Stok Green Bean Menipis (&le; ${settings.min_green_bean_kg || 5} Kg):*%0A`;
     lowList.forEach((b, idx) => {
@@ -1418,6 +1430,164 @@ async function testSendAlertEmail() {
     Swal.fire({ icon: 'success', title: 'Email Tes Terkirim!', text: `Cek inbox/spam di ${res.to}` });
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'Gagal Kirim Email', text: err.message });
+  }
+}
+
+// ==================== MODAL KELOLA AKUN & HAK AKSES (ADMIN) ====================
+function getUsersModalHtml() {
+  return `
+    <div class="modal-backdrop" onclick="if(event.target === this) closeModal()">
+      <div class="modal-box p-6 max-w-xl">
+        <div class="flex justify-between items-center mb-4 pb-2 border-b">
+          <h3 class="text-lg font-bold text-stone-900 flex items-center gap-2">
+            <i class="fa-solid fa-users-gear text-sky-600"></i> Kelola Akun &amp; Hak Akses
+          </h3>
+          <button onclick="closeModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+        </div>
+
+        <form onsubmit="submitCreateUser(event)" class="p-4 bg-stone-50 border rounded-xl space-y-3 text-xs mb-4">
+          <div class="font-bold text-stone-700 uppercase tracking-wider">Tambah Akun Baru</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input type="text" id="new-user-username" placeholder="Username (min 3 huruf)" required class="border rounded-lg p-2 bg-white">
+            <input type="text" id="new-user-name" placeholder="Nama Lengkap" required class="border rounded-lg p-2 bg-white">
+            <input type="password" id="new-user-password" placeholder="Password (min 4 karakter)" required class="border rounded-lg p-2 bg-white">
+            <select id="new-user-role" class="border rounded-lg p-2 bg-white font-semibold">
+              <option value="pegawai">Pegawai (Roasting, Bar Cafe, Packing, Penjualan)</option>
+              <option value="admin">Admin (Akses Semua Menu)</option>
+            </select>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg shadow">
+              <i class="fa-solid fa-user-plus mr-1"></i> Tambah Akun
+            </button>
+          </div>
+        </form>
+
+        <div>
+          <h4 class="text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">Daftar Akun Terdaftar</h4>
+          <div id="users-list-container" class="space-y-2 max-h-60 overflow-y-auto text-xs">
+            <p class="text-stone-400 italic">Memuat daftar akun...</p>
+          </div>
+        </div>
+
+        <div class="pt-4 flex justify-end">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-800 font-semibold rounded-lg text-xs">Tutup</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function loadUsersIntoModal() {
+  const container = document.getElementById('users-list-container');
+  if (!container) return;
+  try {
+    const users = await API.getUsers();
+    window.state.users = users;
+    container.innerHTML = users.map(u => {
+      const isMe = window.state.user?.id === u.id;
+      const badge = u.role === 'admin'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">ADMIN</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">PEGAWAI</span>';
+      return `
+        <div class="p-3 bg-white border rounded-xl flex items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-stone-900">${u.nama_lengkap}</span>
+              ${badge}
+              ${isMe ? '<span class="text-[10px] text-amber-700 font-semibold">(Sedang Login)</span>' : ''}
+            </div>
+            <div class="text-[11px] text-stone-500 font-mono">Username: ${u.username}</div>
+          </div>
+          ${!isMe ? `
+            <button type="button" onclick="deleteUserAccount(${u.id}, '${u.username}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Akun">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    container.innerHTML = `<p class="text-red-600">${err.message}</p>`;
+  }
+}
+
+async function submitCreateUser(e) {
+  e.preventDefault();
+  try {
+    const username = document.getElementById('new-user-username').value;
+    const nama_lengkap = document.getElementById('new-user-name').value;
+    const password = document.getElementById('new-user-password').value;
+    const role = document.getElementById('new-user-role').value;
+    await API.createUser({ username, nama_lengkap, password, role });
+    document.getElementById('new-user-username').value = '';
+    document.getElementById('new-user-name').value = '';
+    document.getElementById('new-user-password').value = '';
+    Swal.fire({ icon: 'success', title: 'Akun Ditambahkan!', timer: 1400, showConfirmButton: false });
+    await loadUsersIntoModal();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  }
+}
+
+async function deleteUserAccount(id, username) {
+  const res = await Swal.fire({
+    title: `Hapus Akun "${username}"?`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#dc2626',
+    confirmButtonText: 'Ya, Hapus',
+    cancelButtonText: 'Batal'
+  });
+  if (!res.isConfirmed) return;
+  try {
+    await API.deleteUser(id);
+    await loadUsersIntoModal();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  }
+}
+
+// ==================== MODAL GANTI PASSWORD ====================
+function getChangePasswordModalHtml() {
+  return `
+    <div class="modal-backdrop" onclick="if(event.target === this) closeModal()">
+      <div class="modal-box p-6">
+        <div class="flex justify-between items-center mb-4 pb-2 border-b">
+          <h3 class="text-lg font-bold text-stone-900 flex items-center gap-2">
+            <i class="fa-solid fa-key text-amber-600"></i> Ganti Password Akun
+          </h3>
+          <button onclick="closeModal()" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+        </div>
+        <form onsubmit="submitChangePassword(event)" class="space-y-4 text-sm">
+          <div>
+            <label class="block font-medium mb-1">Password Lama</label>
+            <input type="password" id="cp-old" required class="w-full border rounded-lg p-2.5">
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Password Baru (min 4 karakter)</label>
+            <input type="password" id="cp-new" required minlength="4" class="w-full border rounded-lg p-2.5">
+          </div>
+          <div class="pt-2 flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-lg hover:bg-stone-100 text-stone-600">Batal</button>
+            <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg shadow">Simpan Password</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+async function submitChangePassword(e) {
+  e.preventDefault();
+  try {
+    const old_password = document.getElementById('cp-old').value;
+    const new_password = document.getElementById('cp-new').value;
+    await API.changePassword({ old_password, new_password });
+    Swal.fire({ icon: 'success', title: 'Password Diperbarui!', timer: 1600, showConfirmButton: false });
+    closeModal();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
   }
 }
 

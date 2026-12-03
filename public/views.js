@@ -1,6 +1,7 @@
 // Views Renderer (Dashboard + Charts, Raw, Roasting, Cafe, Packing, Direct Sales + Piutang, POS, Mutations)
 const Views = {
   _charts: {},
+  _activeChartKey: 'stock',
 
   _destroyCharts() {
     Object.values(this._charts).forEach(ch => {
@@ -9,9 +10,27 @@ const Views = {
     this._charts = {};
   },
 
+  switchDashboardChart(chartKey) {
+    this._activeChartKey = chartKey || 'stock';
+    this.initDashboardCharts(window.state.stats);
+  },
+
   initDashboardCharts(stats) {
     this._destroyCharts();
     if (typeof Chart === 'undefined') return;
+
+    const canvas = document.getElementById('dashboard-main-chart');
+    if (!canvas) return;
+
+    const key = this._activeChartKey || 'stock';
+
+    // Update active button styling
+    document.querySelectorAll('.dash-chart-btn').forEach(btn => {
+      const isSelected = btn.getAttribute('data-chart') === key;
+      btn.className = isSelected
+        ? 'dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white shadow transition'
+        : 'dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 transition';
+    });
 
     const s = stats || {};
     const details = s.details || {};
@@ -21,9 +40,7 @@ const Views = {
     const dailySales = details.daily_sales || [];
     const dist = s.distribution || {};
 
-    // 1. Chart Stok Biji (Green Bean vs Roasted Curah) dalam Kg
-    const stockCtx = document.getElementById('chart-stock-overview');
-    if (stockCtx) {
+    if (key === 'stock') {
       const labels = [
         ...rawBeans.map(b => `[Mentah] ${b.nama_kopi}`),
         ...roastedBeans.map(b => `[Curah] ${b.nama_kopi}`)
@@ -37,7 +54,7 @@ const Views = {
         ...roastedBeans.map(() => 'rgba(217, 119, 6, 0.85)')
       ];
 
-      this._charts.stock = new Chart(stockCtx, {
+      this._charts.main = new Chart(canvas, {
         type: 'bar',
         data: {
           labels: labels.length ? labels : ['Belum ada data'],
@@ -55,12 +72,8 @@ const Views = {
           scales: { y: { beginAtZero: true, ticks: { callback: v => `${v} Kg` } } }
         }
       });
-    }
-
-    // 2. Chart Penjualan Harian (Omset Rp - Direct vs POS)
-    const salesCtx = document.getElementById('chart-daily-sales');
-    if (salesCtx) {
-      this._charts.dailySales = new Chart(salesCtx, {
+    } else if (key === 'daily_sales') {
+      this._charts.main = new Chart(canvas, {
         type: 'bar',
         data: {
           labels: dailySales.length ? dailySales.map(d => d.tanggal) : ['Belum ada transaksi'],
@@ -92,32 +105,8 @@ const Views = {
           }
         }
       });
-    }
-
-    // 3. Chart Distribusi Curah (Doughnut) & Produk Terjual (Bar)
-    const distCtx = document.getElementById('chart-roasted-dist');
-    if (distCtx) {
-      this._charts.dist = new Chart(distCtx, {
-        type: 'doughnut',
-        data: {
-          labels: ['Kirim ke Bar Cafe (Kg)', 'Dipakai Packing (Kg)', 'Sisa Curah Gudang (Kg)'],
-          datasets: [{
-            data: [dist.ke_cafe_kg || 0, dist.ke_kemasan_kg || 0, dist.sisa_curah_kg || 0],
-            backgroundColor: ['rgba(234, 88, 12, 0.85)', 'rgba(79, 70, 229, 0.85)', 'rgba(245, 158, 11, 0.85)'],
-            borderWidth: 2
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom' } }
-        }
-      });
-    }
-
-    const prodCtx = document.getElementById('chart-sold-products');
-    if (prodCtx) {
-      this._charts.soldProducts = new Chart(prodCtx, {
+    } else if (key === 'sold_products') {
+      this._charts.main = new Chart(canvas, {
         type: 'bar',
         data: {
           labels: soldByProduct.length ? soldByProduct.map(p => p.nama_produk) : ['Belum ada penjualan'],
@@ -134,6 +123,23 @@ const Views = {
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    } else if (key === 'roasted_dist') {
+      this._charts.main = new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+          labels: ['Kirim ke Bar Cafe (Kg)', 'Dipakai Packing (Kg)', 'Sisa Curah Gudang (Kg)'],
+          datasets: [{
+            data: [dist.ke_cafe_kg || 0, dist.ke_kemasan_kg || 0, dist.sisa_curah_kg || 0],
+            backgroundColor: ['rgba(234, 88, 12, 0.85)', 'rgba(79, 70, 229, 0.85)', 'rgba(245, 158, 11, 0.85)'],
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } }
         }
       });
     }
@@ -297,42 +303,29 @@ const Views = {
           </div>
         </div>
 
-        <!-- GRAFIK VISUAL -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="card-roastery p-4">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
-              <i class="fa-solid fa-chart-column text-emerald-600"></i> Grafik Sisa Stok Biji (Green Bean &amp; Roasted Curah)
+        <!-- GRAFIK VISUAL GABUNGAN (FULL-WIDTH + PILIHAN GRAFIK) -->
+        <div class="card-roastery p-5">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+            <h3 class="text-sm font-bold text-stone-900 flex items-center gap-2">
+              <i class="fa-solid fa-chart-simple text-amber-600"></i> Grafik Analitik Ja'o Coffee Lab and Roastery
             </h3>
-            <div class="h-56">
-              <canvas id="chart-stock-overview"></canvas>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-chart="stock" onclick="Views.switchDashboardChart('stock')" class="dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white shadow">
+                <i class="fa-solid fa-seedling mr-1"></i> Sisa Stok Biji
+              </button>
+              <button type="button" data-chart="daily_sales" onclick="Views.switchDashboardChart('daily_sales')" class="dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700">
+                <i class="fa-solid fa-chart-line mr-1"></i> Tren Omset Harian
+              </button>
+              <button type="button" data-chart="sold_products" onclick="Views.switchDashboardChart('sold_products')" class="dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700">
+                <i class="fa-solid fa-ranking-star mr-1"></i> Terjual per Produk (Pcs)
+              </button>
+              <button type="button" data-chart="roasted_dist" onclick="Views.switchDashboardChart('roasted_dist')" class="dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700">
+                <i class="fa-solid fa-chart-pie mr-1"></i> Distribusi Roasted Bean
+              </button>
             </div>
           </div>
-
-          <div class="card-roastery p-4">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
-              <i class="fa-solid fa-chart-line text-teal-600"></i> Grafik Tren Omset Penjualan Harian (Direct + POS)
-            </h3>
-            <div class="h-56">
-              <canvas id="chart-daily-sales"></canvas>
-            </div>
-          </div>
-
-          <div class="card-roastery p-4">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
-              <i class="fa-solid fa-chart-pie text-orange-600"></i> Grafik Distribusi Roasted Bean (Cafe vs Kemasan vs Sisa)
-            </h3>
-            <div class="h-56">
-              <canvas id="chart-roasted-dist"></canvas>
-            </div>
-          </div>
-
-          <div class="card-roastery p-4">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
-              <i class="fa-solid fa-ranking-star text-indigo-600"></i> Grafik Total Terjual per Produk (Pcs)
-            </h3>
-            <div class="h-56">
-              <canvas id="chart-sold-products"></canvas>
-            </div>
+          <div class="h-72 sm:h-80 w-full">
+            <canvas id="dashboard-main-chart"></canvas>
           </div>
         </div>
 
@@ -608,9 +601,11 @@ const Views = {
                     <span class="text-stone-500 block">HPP Curah:</span>
                     <span class="font-bold text-stone-800">${formatRp(b.hpp_per_gram || 0)}/gr (${formatRp((b.hpp_per_gram || 0) * 1000)}/kg)</span>
                   </div>
-                  <button onclick="deleteRecord('roasted_bean', ${b.id}, 'Roasted ${b.nama_kopi.replace(/'/g, '')}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Master Biji Curah">
-                    <i class="fa-solid fa-trash"></i>
-                  </button>
+                  ${window.state.user?.role === 'admin' ? `
+                    <button onclick="deleteRecord('roasted_bean', ${b.id}, 'Roasted ${b.nama_kopi.replace(/'/g, '')}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Master Biji Curah">
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  ` : ''}
                 </div>
               </div>
             `).join('')}
@@ -775,9 +770,11 @@ const Views = {
             <p class="text-xs text-stone-500">Kemas produk siap jual, potong stok biji matang curah otomatis sesuai takaran resep</p>
           </div>
           <div class="flex items-center gap-2">
-            <button onclick="openModal('modal-new-product')" class="bg-stone-800 hover:bg-stone-700 text-white font-semibold text-xs sm:text-sm px-3.5 py-2.5 rounded-lg shadow flex items-center gap-1.5">
-              <i class="fa-solid fa-plus"></i> + Resep Baru
-            </button>
+            ${window.state.user?.role === 'admin' ? `
+              <button onclick="openModal('modal-new-product')" class="bg-stone-800 hover:bg-stone-700 text-white font-semibold text-xs sm:text-sm px-3.5 py-2.5 rounded-lg shadow flex items-center gap-1.5">
+                <i class="fa-solid fa-plus"></i> + Resep Baru
+              </button>
+            ` : ''}
             <button onclick="openModal('modal-packing')" class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-lg shadow flex items-center gap-2">
               <i class="fa-solid fa-box-open"></i> Kemas Produk (Packing)
             </button>
@@ -826,9 +823,11 @@ const Views = {
                   <span class="text-stone-500">Estimasi HPP:</span>
                   <p class="font-bold text-emerald-700">${formatRp(p.hpp_per_pcs)}</p>
                 </div>
-                <button onclick="deleteRecord('product', ${p.id}, 'Produk ${p.sku_pos}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Produk & Resep">
-                  <i class="fa-solid fa-trash"></i>
-                </button>
+                ${window.state.user?.role === 'admin' ? `
+                  <button onclick="deleteRecord('product', ${p.id}, 'Produk ${p.sku_pos}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition" title="Hapus Produk & Resep">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                ` : ''}
               </div>
             </div>
           `).join('')}

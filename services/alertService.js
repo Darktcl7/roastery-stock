@@ -114,7 +114,7 @@ export const alertService = {
     `;
 
     await transporter.sendMail({
-      from: `"Roastery Stock Master" <${sender}>`,
+      from: `"Ja'o Coffee Lab and Roastery" <${sender}>`,
       to,
       subject,
       text,
@@ -163,9 +163,9 @@ export const alertService = {
 
     const { sender, transporter } = createGmailTransporter();
     await transporter.sendMail({
-      from: `"Roastery Stock Master" <${sender}>`,
+      from: `"Ja'o Coffee Lab and Roastery" <${sender}>`,
       to,
-      subject: '✅ Tes Notifikasi Email Roastery Stock Master',
+      subject: "✅ Tes Notifikasi Email Ja'o Coffee Lab and Roastery",
       text: `Halo! Koneksi Gmail otomatis berhasil.\nBatas minimum green bean saat ini: ${settings.min_green_bean_kg} Kg.`
     });
 
@@ -228,10 +228,10 @@ export const alertService = {
     });
 
     await transporter.sendMail({
-      from: `"Roastery Stock Master" <${sender}>`,
+      from: `"Ja'o Coffee Lab and Roastery" <${sender}>`,
       to,
       subject: `⏰ Pengingat Piutang Jatuh Tempo (${pendingNotify.length} Nota)`,
-      text: `PENGINGAT PIUTANG ROASTERY\n\nBerikut daftar nota piutang yang sudah/mendekati jatuh tempo:\n\n${lines.join('\n')}\n\nSegera lakukan penagihan atau tandai lunas di menu Penjualan.`
+      text: `PENGINGAT PIUTANG - JA'O COFFEE LAB AND ROASTERY\n\nBerikut daftar nota piutang yang sudah/mendekati jatuh tempo:\n\n${lines.join('\n')}\n\nSegera lakukan penagihan atau tandai lunas di menu Penjualan.`
     });
 
     for (const item of pendingNotify) {
