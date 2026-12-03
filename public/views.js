@@ -10,6 +10,18 @@ const Views = {
     this._charts = {};
   },
 
+  _shortLabel(str, maxLen = 14) {
+    const text = String(str || '').trim();
+    return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
+  },
+
+  _compactRp(v) {
+    const n = Number(v) || 0;
+    if (n >= 1000000) return `Rp ${(n / 1000000).toFixed(1).replace('.0', '')}jt`;
+    if (n >= 1000) return `Rp ${Math.round(n / 1000)}rb`;
+    return `Rp ${n}`;
+  },
+
   switchDashboardChart(chartKey) {
     this._activeChartKey = chartKey || 'stock';
     this.initDashboardCharts(window.state.stats);
@@ -22,14 +34,15 @@ const Views = {
     const canvas = document.getElementById('dashboard-main-chart');
     if (!canvas) return;
 
+    const isMobile = window.innerWidth < 640;
     const key = this._activeChartKey || 'stock';
 
-    // Update active button styling
+    // Update active button styling (rapi 2x2 grid di mobile, pill inline di desktop)
     document.querySelectorAll('.dash-chart-btn').forEach(btn => {
       const isSelected = btn.getAttribute('data-chart') === key;
       btn.className = isSelected
-        ? 'dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white shadow transition'
-        : 'dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 transition';
+        ? 'dash-chart-btn px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-amber-600 text-white shadow text-center truncate transition'
+        : 'dash-chart-btn px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 text-center truncate transition';
     });
 
     const s = stats || {};
@@ -40,11 +53,14 @@ const Views = {
     const dailySales = details.daily_sales || [];
     const dist = s.distribution || {};
 
+    const tickFont = { size: isMobile ? 10 : 11 };
+
     if (key === 'stock') {
-      const labels = [
-        ...rawBeans.map(b => `[Mentah] ${b.nama_kopi}`),
-        ...roastedBeans.map(b => `[Curah] ${b.nama_kopi}`)
+      const fullLabels = [
+        ...rawBeans.map(b => `Mentah: ${b.nama_kopi}`),
+        ...roastedBeans.map(b => `Curah: ${b.nama_kopi}`)
       ];
+      const shortLabels = fullLabels.map(lbl => this._shortLabel(lbl, isMobile ? 15 : 22));
       const dataKg = [
         ...rawBeans.map(b => Number(((b.stok_gram || 0) / 1000).toFixed(2))),
         ...roastedBeans.map(b => Number(((b.stok_gram || 0) / 1000).toFixed(2)))
@@ -57,7 +73,7 @@ const Views = {
       this._charts.main = new Chart(canvas, {
         type: 'bar',
         data: {
-          labels: labels.length ? labels : ['Belum ada data'],
+          labels: shortLabels.length ? shortLabels : ['Belum ada data'],
           datasets: [{
             label: 'Sisa Stok (Kg)',
             data: dataKg.length ? dataKg : [0],
@@ -66,50 +82,85 @@ const Views = {
           }]
         },
         options: {
+          indexAxis: isMobile ? 'y' : 'x',
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: { y: { beginAtZero: true, ticks: { callback: v => `${v} Kg` } } }
+          layout: { padding: { left: 2, right: 8, top: 4, bottom: 2 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                title: items => {
+                  const idx = items[0]?.dataIndex ?? 0;
+                  return fullLabels[idx] || items[0]?.label || '';
+                },
+                label: ctx => ` ${ctx.parsed[isMobile ? 'x' : 'y']} Kg`
+              }
+            }
+          },
+          scales: isMobile
+            ? {
+                x: { beginAtZero: true, ticks: { font: tickFont, callback: v => `${v} Kg` } },
+                y: { ticks: { font: tickFont, autoSkip: false } }
+              }
+            : {
+                x: { ticks: { font: tickFont, maxRotation: 20, minRotation: 0 } },
+                y: { beginAtZero: true, ticks: { font: tickFont, callback: v => `${v} Kg` } }
+              }
         }
       });
     } else if (key === 'daily_sales') {
+      const fullDates = dailySales.map(d => d.tanggal);
+      const shortDates = fullDates.map(d => (isMobile ? d.slice(5) : d));
       this._charts.main = new Chart(canvas, {
         type: 'bar',
         data: {
-          labels: dailySales.length ? dailySales.map(d => d.tanggal) : ['Belum ada transaksi'],
+          labels: shortDates.length ? shortDates : ['Belum ada data'],
           datasets: [
             {
-              label: 'Penjualan Langsung (Rp)',
+              label: isMobile ? 'Direct' : 'Penjualan Langsung (Rp)',
               data: dailySales.length ? dailySales.map(d => d.direct_omset) : [0],
               backgroundColor: 'rgba(13, 148, 136, 0.85)',
-              borderRadius: 5
+              borderRadius: 4
             },
             {
-              label: 'POS Kasir (Rp)',
+              label: isMobile ? 'POS' : 'POS Kasir (Rp)',
               data: dailySales.length ? dailySales.map(d => d.pos_omset) : [0],
               backgroundColor: 'rgba(225, 29, 72, 0.8)',
-              borderRadius: 5
+              borderRadius: 4
             }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          layout: { padding: { left: 0, right: 6, top: 4, bottom: 2 } },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: tickFont } },
+            tooltip: {
+              callbacks: {
+                title: items => fullDates[items[0]?.dataIndex ?? 0] || items[0]?.label || '',
+                label: ctx => ` ${ctx.dataset.label}: ${formatRp(ctx.parsed.y)}`
+              }
+            }
+          },
           scales: {
-            x: { stacked: true },
+            x: { stacked: true, ticks: { font: tickFont, maxRotation: 0 } },
             y: {
               stacked: true,
               beginAtZero: true,
-              ticks: { callback: v => 'Rp ' + Number(v).toLocaleString('id-ID') }
+              ticks: { font: tickFont, callback: v => this._compactRp(v) }
             }
           }
         }
       });
     } else if (key === 'sold_products') {
+      const fullNames = soldByProduct.map(p => p.nama_produk);
+      const shortNames = fullNames.map(n => this._shortLabel(n, isMobile ? 14 : 26));
       this._charts.main = new Chart(canvas, {
         type: 'bar',
         data: {
-          labels: soldByProduct.length ? soldByProduct.map(p => p.nama_produk) : ['Belum ada penjualan'],
+          labels: shortNames.length ? shortNames : ['Belum ada data'],
           datasets: [{
             label: 'Total Terjual (Pcs)',
             data: soldByProduct.length ? soldByProduct.map(p => p.total_pcs) : [0],
@@ -121,15 +172,29 @@ const Views = {
           indexAxis: 'y',
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+          layout: { padding: { left: 2, right: 8, top: 4, bottom: 2 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                title: items => fullNames[items[0]?.dataIndex ?? 0] || items[0]?.label || '',
+                label: ctx => ` Terjual: ${ctx.parsed.x} pcs`
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, ticks: { precision: 0, font: tickFont } },
+            y: { ticks: { font: tickFont, autoSkip: false } }
+          }
         }
       });
     } else if (key === 'roasted_dist') {
       this._charts.main = new Chart(canvas, {
         type: 'doughnut',
         data: {
-          labels: ['Kirim ke Bar Cafe (Kg)', 'Dipakai Packing (Kg)', 'Sisa Curah Gudang (Kg)'],
+          labels: isMobile
+            ? ['Ke Bar Cafe', 'Packing', 'Sisa Curah']
+            : ['Kirim ke Bar Cafe (Kg)', 'Dipakai Packing (Kg)', 'Sisa Curah Gudang (Kg)'],
           datasets: [{
             data: [dist.ke_cafe_kg || 0, dist.ke_kemasan_kg || 0, dist.sisa_curah_kg || 0],
             backgroundColor: ['rgba(234, 88, 12, 0.85)', 'rgba(79, 70, 229, 0.85)', 'rgba(245, 158, 11, 0.85)'],
@@ -139,7 +204,14 @@ const Views = {
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom' } }
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, padding: isMobile ? 10 : 16, font: tickFont } },
+            tooltip: {
+              callbacks: {
+                label: ctx => ` ${ctx.label}: ${ctx.parsed} Kg`
+              }
+            }
+          }
         }
       });
     }
@@ -303,28 +375,28 @@ const Views = {
           </div>
         </div>
 
-        <!-- GRAFIK VISUAL GABUNGAN (FULL-WIDTH + PILIHAN GRAFIK) -->
-        <div class="card-roastery p-5">
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+        <!-- GRAFIK VISUAL GABUNGAN (FULL-WIDTH + PILIHAN GRAFIK RAPI DI MOBILE) -->
+        <div class="card-roastery p-4 sm:p-5">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
             <h3 class="text-sm font-bold text-stone-900 flex items-center gap-2">
-              <i class="fa-solid fa-chart-simple text-amber-600"></i> Grafik Analitik Ja'o Coffee Lab and Roastery
+              <i class="fa-solid fa-chart-simple text-amber-600"></i> Grafik Analitik
             </h3>
-            <div class="flex flex-wrap gap-1.5">
-              <button type="button" data-chart="stock" onclick="Views.switchDashboardChart('stock')" class="dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white shadow">
-                <i class="fa-solid fa-seedling mr-1"></i> Sisa Stok Biji
+            <div class="grid grid-cols-2 lg:flex lg:flex-wrap gap-1.5 w-full lg:w-auto">
+              <button type="button" data-chart="stock" onclick="Views.switchDashboardChart('stock')" class="dash-chart-btn px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-amber-600 text-white shadow text-center truncate">
+                Stok Biji
               </button>
-              <button type="button" data-chart="daily_sales" onclick="Views.switchDashboardChart('daily_sales')" class="dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700">
-                <i class="fa-solid fa-chart-line mr-1"></i> Tren Omset Harian
+              <button type="button" data-chart="daily_sales" onclick="Views.switchDashboardChart('daily_sales')" class="dash-chart-btn px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 text-center truncate">
+                Omset Harian
               </button>
-              <button type="button" data-chart="sold_products" onclick="Views.switchDashboardChart('sold_products')" class="dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700">
-                <i class="fa-solid fa-ranking-star mr-1"></i> Terjual per Produk (Pcs)
+              <button type="button" data-chart="sold_products" onclick="Views.switchDashboardChart('sold_products')" class="dash-chart-btn px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 text-center truncate">
+                Produk Terjual
               </button>
-              <button type="button" data-chart="roasted_dist" onclick="Views.switchDashboardChart('roasted_dist')" class="dash-chart-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700">
-                <i class="fa-solid fa-chart-pie mr-1"></i> Distribusi Roasted Bean
+              <button type="button" data-chart="roasted_dist" onclick="Views.switchDashboardChart('roasted_dist')" class="dash-chart-btn px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 text-center truncate">
+                Distribusi Curah
               </button>
             </div>
           </div>
-          <div class="h-72 sm:h-80 w-full">
+          <div class="h-64 sm:h-80 w-full">
             <canvas id="dashboard-main-chart"></canvas>
           </div>
         </div>
