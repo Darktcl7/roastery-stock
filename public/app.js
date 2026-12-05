@@ -36,6 +36,18 @@ function isCurrentUserAdmin() {
   return window.state.user?.role === 'admin';
 }
 
+window.showGlobalLoading = function(text = 'Memproses data...') {
+  const overlay = document.getElementById('global-loading-overlay');
+  const textEl = document.getElementById('global-loading-text');
+  if (textEl) textEl.innerText = text;
+  if (overlay) overlay.classList.remove('hidden');
+};
+
+window.hideGlobalLoading = function() {
+  const overlay = document.getElementById('global-loading-overlay');
+  if (overlay) overlay.classList.add('hidden');
+};
+
 window.showLoginScreen = function() {
   window.state.user = null;
   document.getElementById('login-screen')?.classList.remove('hidden');
@@ -83,6 +95,7 @@ async function handleLogin(e) {
   const btn = document.getElementById('btn-login-submit');
   if (errEl) errEl.classList.add('hidden');
   if (btn) btn.disabled = true;
+  window.showGlobalLoading('Masuk ke Ja\'o Coffee...');
 
   try {
     const res = await API.login(username, password);
@@ -96,6 +109,7 @@ async function handleLogin(e) {
       errEl.classList.remove('hidden');
     }
   } finally {
+    window.hideGlobalLoading();
     if (btn) btn.disabled = false;
   }
 }
@@ -272,11 +286,14 @@ async function switchTab(tabName) {
 async function filterMutations(type) {
   if (!isCurrentUserAdmin()) return;
   window.state.mutationFilter = type;
+  window.showGlobalLoading('Memuat riwayat mutasi...');
   try {
     window.state.mutations = await API.getMutations(type);
     renderActiveView();
   } catch (err) {
     console.error(err);
+  } finally {
+    window.hideGlobalLoading();
   }
 }
 
@@ -388,11 +405,14 @@ async function deleteRecord(type, id, label = '') {
 
   if (!result.isConfirmed) return;
 
+  window.showGlobalLoading('Menghapus data & menyesuaikan stok...');
   try {
     await handler.fn(id);
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Data berhasil dihapus dan stok telah disesuaikan.', timer: 1400, showConfirmButton: false });
     window.refreshAppData(true);
   } catch (err) {
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'error', title: 'Tidak Dapat Dihapus', text: err.message });
   }
 }
@@ -411,11 +431,14 @@ async function markSaleAsPaid(id, invoiceNo = '') {
 
   if (!result.isConfirmed) return;
 
+  window.showGlobalLoading('Menandai piutang lunas...');
   try {
     await API.markDirectSalePaid(id);
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'success', title: 'Lunas!', text: `Nota ${invoiceNo} ditandai lunas.`, timer: 1400, showConfirmButton: false });
     window.refreshAppData(true);
   } catch (err) {
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
   }
 }
@@ -434,11 +457,14 @@ async function confirmResetDatabase() {
   });
 
   if (result.isConfirmed) {
+    window.showGlobalLoading('Mengosongkan database...');
     try {
       await API.resetDatabase();
+      window.hideGlobalLoading();
       await Swal.fire('Bersih!', 'Database roastery berhasil dikosongkan untuk input dari awal.', 'success');
       await window.refreshAppData();
     } catch (e) {
+      window.hideGlobalLoading();
       Swal.fire('Gagal', e.message, 'error');
     }
   }
@@ -451,6 +477,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.showLoginScreen();
     return;
   }
+  window.showGlobalLoading('Memuat data Ja\'o Coffee...');
   try {
     const res = await API.getMe();
     window.state.activeTab = res.user.role === 'admin' ? 'dashboard' : 'roasted';
@@ -458,5 +485,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await window.refreshAppData();
   } catch (e) {
     window.showLoginScreen();
+  } finally {
+    window.hideGlobalLoading();
   }
 });

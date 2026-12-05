@@ -660,7 +660,7 @@ function addRecipeRow() {
 
 
 // ==================== FORM SUBMITTERS (PART 1) ====================
-async function withSubmitLock(e, fn) {
+async function withSubmitLock(e, fn, loadingText = 'Menyimpan data...') {
   e.preventDefault();
   const form = e.target;
   const btn = form?.querySelector('button[type="submit"]');
@@ -670,9 +670,15 @@ async function withSubmitLock(e, fn) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
   }
+  if (typeof window.showGlobalLoading === 'function') {
+    window.showGlobalLoading(loadingText);
+  }
   try {
     await fn();
   } finally {
+    if (typeof window.hideGlobalLoading === 'function') {
+      window.hideGlobalLoading();
+    }
     if (btn && document.body.contains(btn)) {
       btn.disabled = false;
       btn.innerHTML = origHtml;
@@ -1446,18 +1452,22 @@ async function submitAlertSettings(e) {
 }
 
 async function testSendAlertEmail() {
+  window.showGlobalLoading('Mengirim email tes...');
   try {
     const min_green_bean_kg = parseFloat(document.getElementById('alert-min-kg').value);
     const whatsapp_number = document.getElementById('alert-wa').value;
     const alert_email = document.getElementById('alert-email').value;
     await API.saveAlertSettings({ min_green_bean_kg, whatsapp_number, alert_email, enable_browser_push: 1 });
 
-    Swal.fire({ title: 'Mengirim Email Tes...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     const res = await API.testAlertEmail();
     await window.refreshAppData();
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'success', title: 'Email Tes Terkirim!', text: `Cek inbox/spam di ${res.to}` });
   } catch (err) {
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'error', title: 'Gagal Kirim Email', text: err.message });
+  } finally {
+    window.hideGlobalLoading();
   }
 }
 
@@ -1542,6 +1552,7 @@ async function loadUsersIntoModal() {
 
 async function submitCreateUser(e) {
   e.preventDefault();
+  window.showGlobalLoading('Menambahkan akun...');
   try {
     const username = document.getElementById('new-user-username').value;
     const nama_lengkap = document.getElementById('new-user-name').value;
@@ -1551,10 +1562,14 @@ async function submitCreateUser(e) {
     document.getElementById('new-user-username').value = '';
     document.getElementById('new-user-name').value = '';
     document.getElementById('new-user-password').value = '';
-    Swal.fire({ icon: 'success', title: 'Akun Ditambahkan!', timer: 1400, showConfirmButton: false });
     await loadUsersIntoModal();
+    window.hideGlobalLoading();
+    Swal.fire({ icon: 'success', title: 'Akun Ditambahkan!', timer: 1400, showConfirmButton: false });
   } catch (err) {
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  } finally {
+    window.hideGlobalLoading();
   }
 }
 
@@ -1568,11 +1583,15 @@ async function deleteUserAccount(id, username) {
     cancelButtonText: 'Batal'
   });
   if (!res.isConfirmed) return;
+  window.showGlobalLoading('Menghapus akun...');
   try {
     await API.deleteUser(id);
     await loadUsersIntoModal();
   } catch (err) {
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  } finally {
+    window.hideGlobalLoading();
   }
 }
 
@@ -1608,14 +1627,19 @@ function getChangePasswordModalHtml() {
 
 async function submitChangePassword(e) {
   e.preventDefault();
+  window.showGlobalLoading('Memperbarui password...');
   try {
     const old_password = document.getElementById('cp-old').value;
     const new_password = document.getElementById('cp-new').value;
     await API.changePassword({ old_password, new_password });
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'success', title: 'Password Diperbarui!', timer: 1600, showConfirmButton: false });
     closeModal();
   } catch (err) {
+    window.hideGlobalLoading();
     Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  } finally {
+    window.hideGlobalLoading();
   }
 }
 
