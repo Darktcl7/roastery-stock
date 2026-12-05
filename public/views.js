@@ -54,6 +54,15 @@ const Views = {
     const dist = s.distribution || {};
 
     const tickFont = { size: isMobile ? 10 : 11 };
+    const baseLineStyle = {
+      pointBorderColor: '#ffffff',
+      pointBorderWidth: 2,
+      pointRadius: isMobile ? 4 : 5,
+      pointHoverRadius: 7,
+      borderWidth: 2.5,
+      tension: 0.35,
+      fill: true
+    };
 
     if (key === 'stock') {
       const fullLabels = [
@@ -66,26 +75,28 @@ const Views = {
         ...roastedBeans.map(b => Number(((b.stok_gram || 0) / 1000).toFixed(2)))
       ];
       const colors = [
-        ...rawBeans.map(() => 'rgba(16, 185, 129, 0.85)'),
-        ...roastedBeans.map(() => 'rgba(217, 119, 6, 0.85)')
+        ...rawBeans.map(() => 'rgba(16, 185, 129, 0.95)'),
+        ...roastedBeans.map(() => 'rgba(217, 119, 6, 0.95)')
       ];
 
       this._charts.main = new Chart(canvas, {
-        type: 'bar',
+        type: 'line',
         data: {
           labels: shortLabels.length ? shortLabels : ['Belum ada data'],
           datasets: [{
+            ...baseLineStyle,
             label: 'Sisa Stok (Kg)',
             data: dataKg.length ? dataKg : [0],
-            backgroundColor: colors.length ? colors : ['rgba(168,162,158,0.4)'],
-            borderRadius: 6
+            borderColor: '#d97706',
+            backgroundColor: 'rgba(217, 119, 6, 0.12)',
+            pointBackgroundColor: colors.length ? colors : ['rgba(168,162,158,0.8)']
           }]
         },
         options: {
-          indexAxis: isMobile ? 'y' : 'x',
           responsive: true,
           maintainAspectRatio: false,
-          layout: { padding: { left: 2, right: 8, top: 4, bottom: 2 } },
+          interaction: { mode: 'index', intersect: false },
+          layout: { padding: { left: 2, right: 8, top: 6, bottom: 2 } },
           plugins: {
             legend: { display: false },
             tooltip: {
@@ -94,47 +105,47 @@ const Views = {
                   const idx = items[0]?.dataIndex ?? 0;
                   return fullLabels[idx] || items[0]?.label || '';
                 },
-                label: ctx => ` ${ctx.parsed[isMobile ? 'x' : 'y']} Kg`
+                label: ctx => ` ${ctx.parsed.y} Kg`
               }
             }
           },
-          scales: isMobile
-            ? {
-                x: { beginAtZero: true, ticks: { font: tickFont, callback: v => `${v} Kg` } },
-                y: { ticks: { font: tickFont, autoSkip: false } }
-              }
-            : {
-                x: { ticks: { font: tickFont, maxRotation: 20, minRotation: 0 } },
-                y: { beginAtZero: true, ticks: { font: tickFont, callback: v => `${v} Kg` } }
-              }
+          scales: {
+            x: { ticks: { font: tickFont, maxRotation: isMobile ? 35 : 20, minRotation: 0 } },
+            y: { beginAtZero: true, ticks: { font: tickFont, callback: v => `${v} Kg` } }
+          }
         }
       });
     } else if (key === 'daily_sales') {
       const fullDates = dailySales.map(d => d.tanggal);
       const shortDates = fullDates.map(d => (isMobile ? d.slice(5) : d));
       this._charts.main = new Chart(canvas, {
-        type: 'bar',
+        type: 'line',
         data: {
           labels: shortDates.length ? shortDates : ['Belum ada data'],
           datasets: [
             {
+              ...baseLineStyle,
               label: isMobile ? 'Direct' : 'Penjualan Langsung (Rp)',
               data: dailySales.length ? dailySales.map(d => d.direct_omset) : [0],
-              backgroundColor: 'rgba(13, 148, 136, 0.85)',
-              borderRadius: 4
+              borderColor: '#0d9488',
+              backgroundColor: 'rgba(13, 148, 136, 0.12)',
+              pointBackgroundColor: '#0d9488'
             },
             {
+              ...baseLineStyle,
               label: isMobile ? 'POS' : 'POS Kasir (Rp)',
               data: dailySales.length ? dailySales.map(d => d.pos_omset) : [0],
-              backgroundColor: 'rgba(225, 29, 72, 0.8)',
-              borderRadius: 4
+              borderColor: '#e11d48',
+              backgroundColor: 'rgba(225, 29, 72, 0.10)',
+              pointBackgroundColor: '#e11d48'
             }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          layout: { padding: { left: 0, right: 6, top: 4, bottom: 2 } },
+          interaction: { mode: 'index', intersect: false },
+          layout: { padding: { left: 0, right: 6, top: 6, bottom: 2 } },
           plugins: {
             legend: { position: 'bottom', labels: { boxWidth: 12, font: tickFont } },
             tooltip: {
@@ -145,9 +156,8 @@ const Views = {
             }
           },
           scales: {
-            x: { stacked: true, ticks: { font: tickFont, maxRotation: 0 } },
+            x: { ticks: { font: tickFont, maxRotation: 0 } },
             y: {
-              stacked: true,
               beginAtZero: true,
               ticks: { font: tickFont, callback: v => this._compactRp(v) }
             }
@@ -158,33 +168,35 @@ const Views = {
       const fullNames = soldByProduct.map(p => p.nama_produk);
       const shortNames = fullNames.map(n => this._shortLabel(n, isMobile ? 14 : 26));
       this._charts.main = new Chart(canvas, {
-        type: 'bar',
+        type: 'line',
         data: {
           labels: shortNames.length ? shortNames : ['Belum ada data'],
           datasets: [{
+            ...baseLineStyle,
             label: 'Total Terjual (Pcs)',
             data: soldByProduct.length ? soldByProduct.map(p => p.total_pcs) : [0],
-            backgroundColor: 'rgba(79, 70, 229, 0.85)',
-            borderRadius: 6
+            borderColor: '#4f46e5',
+            backgroundColor: 'rgba(79, 70, 229, 0.12)',
+            pointBackgroundColor: '#4f46e5'
           }]
         },
         options: {
-          indexAxis: 'y',
           responsive: true,
           maintainAspectRatio: false,
-          layout: { padding: { left: 2, right: 8, top: 4, bottom: 2 } },
+          interaction: { mode: 'index', intersect: false },
+          layout: { padding: { left: 2, right: 8, top: 6, bottom: 2 } },
           plugins: {
             legend: { display: false },
             tooltip: {
               callbacks: {
                 title: items => fullNames[items[0]?.dataIndex ?? 0] || items[0]?.label || '',
-                label: ctx => ` Terjual: ${ctx.parsed.x} pcs`
+                label: ctx => ` Terjual: ${ctx.parsed.y} pcs`
               }
             }
           },
           scales: {
-            x: { beginAtZero: true, ticks: { precision: 0, font: tickFont } },
-            y: { ticks: { font: tickFont, autoSkip: false } }
+            x: { ticks: { font: tickFont, maxRotation: isMobile ? 35 : 20, minRotation: 0 } },
+            y: { beginAtZero: true, ticks: { precision: 0, font: tickFont, callback: v => `${v} pcs` } }
           }
         }
       });
@@ -379,7 +391,7 @@ const Views = {
         <div class="card-roastery p-4 sm:p-5">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
             <h3 class="text-sm font-bold text-stone-900 flex items-center gap-2">
-              <i class="fa-solid fa-chart-simple text-amber-600"></i> Grafik Analitik
+              <i class="fa-solid fa-chart-line text-amber-600"></i> Grafik Analitik
             </h3>
             <div class="grid grid-cols-2 lg:flex lg:flex-wrap gap-1.5 w-full lg:w-auto">
               <button type="button" data-chart="stock" onclick="Views.switchDashboardChart('stock')" class="dash-chart-btn px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-amber-600 text-white shadow text-center truncate">
