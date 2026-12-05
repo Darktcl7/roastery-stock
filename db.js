@@ -79,6 +79,27 @@ export const db = {
     }
     const sqlite = await getLocalDb();
     return sqlite.exec(sql);
+  },
+
+  async batch(statements = []) {
+    if (!statements || statements.length === 0) return [];
+    const c = getClient();
+    if (c) {
+      return await c.batch(
+        statements.map(s => ({ sql: s.sql, args: s.args || [] })),
+        'write'
+      );
+    }
+    const sqlite = await getLocalDb();
+    sqlite.exec('BEGIN');
+    try {
+      const results = statements.map(s => sqlite.prepare(s.sql).run(...(s.args || [])));
+      sqlite.exec('COMMIT');
+      return results;
+    } catch (err) {
+      try { sqlite.exec('ROLLBACK'); } catch (e) {}
+      throw err;
+    }
   }
 };
 

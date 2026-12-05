@@ -2,150 +2,65 @@ import { db } from '../db.js';
 
 export const reportService = {
   async getDashboardStats() {
-    // 1. Green Beans
-    const rawStat = (await db.get(`
-      SELECT 
-        COUNT(*) as total_varietas,
-        COALESCE(SUM(stok_gram), 0) as total_gram,
-        COALESCE(SUM(stok_gram * hpp_per_gram), 0) as total_nilai
-      FROM raw_beans
-    `)) || {};
-
-    // 2. Roasted Beans Curah
-    const roastedStat = (await db.get(`
-      SELECT 
-        COUNT(*) as total_varietas,
-        COALESCE(SUM(stok_gram), 0) as total_gram,
-        COALESCE(SUM(stok_gram * hpp_per_gram), 0) as total_nilai
-      FROM roasted_beans
-    `)) || {};
-
-    // 3. Finished Products
-    const productStat = (await db.get(`
-      SELECT 
-        COUNT(*) as total_sku,
-        COALESCE(SUM(stok_pcs), 0) as total_pcs,
-        COALESCE(SUM(stok_pcs * harga_jual), 0) as total_nilai_jual,
-        COALESCE(SUM(stok_pcs * hpp_per_pcs), 0) as total_nilai_hpp
-      FROM products
-    `)) || {};
-
-    // 4. Roasting Shrinkage Stats
-    const roastStats = (await db.get(`
-      SELECT 
-        COUNT(*) as total_batch,
-        COALESCE(AVG(persen_susut), 0) as avg_susut,
-        COALESCE(SUM(berat_mentah_gram), 0) as total_mentah,
-        COALESCE(SUM(berat_matang_gram), 0) as total_matang,
-        COALESCE(SUM(berat_susut_gram), 0) as total_susut
-      FROM roasting_logs
-    `)) || {};
-
-    // 5. Alokasi / Distribusi ke Cafe
     const today = new Date().toISOString().slice(0, 10);
-    const cafeAll = (await db.get(`
-      SELECT 
-        COUNT(*) as total_transfer,
-        COALESCE(SUM(berat_gram), 0) as total_gram,
-        COALESCE(SUM(total_nilai_modal), 0) as total_modal
-      FROM cafe_transfers
-    `)) || {};
 
-    const cafeToday = (await db.get(`
-      SELECT 
-        COUNT(*) as total_transfer,
-        COALESCE(SUM(berat_gram), 0) as total_gram,
-        COALESCE(SUM(total_nilai_modal), 0) as total_modal
-      FROM cafe_transfers
-      WHERE tanggal = ?
-    `, [today])) || {};
+    const [
+      rawStatRow,
+      roastedStatRow,
+      productStatRow,
+      roastStatsRow,
+      cafeAllRow,
+      cafeTodayRow,
+      salesAllRow,
+      salesTodayRow,
+      posAllRow,
+      posTodayRow,
+      posUnmappedRow,
+      piutangAllRow,
+      packedTotalRow,
+      rawBeansList,
+      roastedBeansList,
+      productsList,
+      soldDirectByProd,
+      soldPosByProd,
+      dailyDirect,
+      dailyPos
+    ] = await Promise.all([
+      db.get(`SELECT COUNT(*) as total_varietas, COALESCE(SUM(stok_gram), 0) as total_gram, COALESCE(SUM(stok_gram * hpp_per_gram), 0) as total_nilai FROM raw_beans`),
+      db.get(`SELECT COUNT(*) as total_varietas, COALESCE(SUM(stok_gram), 0) as total_gram, COALESCE(SUM(stok_gram * hpp_per_gram), 0) as total_nilai FROM roasted_beans`),
+      db.get(`SELECT COUNT(*) as total_sku, COALESCE(SUM(stok_pcs), 0) as total_pcs, COALESCE(SUM(stok_pcs * harga_jual), 0) as total_nilai_jual, COALESCE(SUM(stok_pcs * hpp_per_pcs), 0) as total_nilai_hpp FROM products`),
+      db.get(`SELECT COUNT(*) as total_batch, COALESCE(AVG(persen_susut), 0) as avg_susut, COALESCE(SUM(berat_mentah_gram), 0) as total_mentah, COALESCE(SUM(berat_matang_gram), 0) as total_matang, COALESCE(SUM(berat_susut_gram), 0) as total_susut FROM roasting_logs`),
+      db.get(`SELECT COUNT(*) as total_transfer, COALESCE(SUM(berat_gram), 0) as total_gram, COALESCE(SUM(total_nilai_modal), 0) as total_modal FROM cafe_transfers`),
+      db.get(`SELECT COUNT(*) as total_transfer, COALESCE(SUM(berat_gram), 0) as total_gram, COALESCE(SUM(total_nilai_modal), 0) as total_modal FROM cafe_transfers WHERE tanggal = ?`, [today]),
+      db.get(`SELECT COUNT(*) as total_transaksi, COALESCE(SUM(qty_pcs), 0) as total_pcs, COALESCE(SUM(total_harga), 0) as total_omset FROM direct_sales`),
+      db.get(`SELECT COUNT(*) as total_transaksi, COALESCE(SUM(qty_pcs), 0) as total_pcs, COALESCE(SUM(total_harga), 0) as total_omset FROM direct_sales WHERE tanggal = ?`, [today]),
+      db.get(`SELECT COUNT(*) as total_transaksi, COALESCE(SUM(qty), 0) as total_pcs, COALESCE(SUM(total_harga), 0) as total_omset FROM pos_sales_logs WHERE status = 'SUCCESS'`),
+      db.get(`SELECT COUNT(*) as total_transaksi, COALESCE(SUM(qty), 0) as total_pcs, COALESCE(SUM(total_harga), 0) as total_omset FROM pos_sales_logs WHERE status = 'SUCCESS' AND substr(tanggal, 1, 10) = ?`, [today]),
+      db.get(`SELECT COUNT(*) as total FROM pos_sales_logs WHERE status = 'UNMAPPED'`),
+      db.get(`SELECT COUNT(*) as total_nota, COALESCE(SUM(total_harga), 0) as total_rp, COALESCE(SUM(CASE WHEN jatuh_tempo < ? THEN 1 ELSE 0 END), 0) as overdue_count, COALESCE(SUM(CASE WHEN jatuh_tempo >= ? AND jatuh_tempo <= date(?, '+3 days') THEN 1 ELSE 0 END), 0) as due_soon_count FROM direct_sales WHERE metode_bayar = 'Piutang' AND status_bayar = 'BELUM_LUNAS'`, [today, today, today]),
+      db.get(`SELECT COALESCE(SUM(total_gram_digunakan), 0) as total_gram FROM packing_logs`),
+      db.query('SELECT id, nama_kopi, jenis, origin, stok_gram, hpp_per_gram FROM raw_beans ORDER BY stok_gram DESC, nama_kopi ASC'),
+      db.query('SELECT id, nama_kopi, jenis, stok_gram, hpp_per_gram FROM roasted_beans ORDER BY stok_gram DESC, nama_kopi ASC'),
+      db.query('SELECT id, sku_pos, nama_produk, kategori, berat_kemasan_gram, stok_pcs, harga_jual, hpp_per_pcs FROM products ORDER BY nama_produk ASC'),
+      db.query(`SELECT product_id, sku_pos, nama_produk, COALESCE(SUM(qty_pcs), 0) as direct_pcs, COALESCE(SUM(total_harga), 0) as direct_omset FROM direct_sales GROUP BY product_id, sku_pos, nama_produk`),
+      db.query(`SELECT product_id, sku_pos, item_name as nama_produk, COALESCE(SUM(qty), 0) as pos_pcs, COALESCE(SUM(total_harga), 0) as pos_omset FROM pos_sales_logs WHERE status = 'SUCCESS' GROUP BY product_id, sku_pos, item_name`),
+      db.query(`SELECT substr(tanggal, 1, 10) as tgl, COALESCE(SUM(qty_pcs), 0) as pcs, COALESCE(SUM(total_harga), 0) as omset FROM direct_sales GROUP BY substr(tanggal, 1, 10) ORDER BY tgl DESC LIMIT 14`),
+      db.query(`SELECT substr(tanggal, 1, 10) as tgl, COALESCE(SUM(qty), 0) as pcs, COALESCE(SUM(total_harga), 0) as omset FROM pos_sales_logs WHERE status = 'SUCCESS' GROUP BY substr(tanggal, 1, 10) ORDER BY tgl DESC LIMIT 14`)
+    ]);
 
-    // 6. Penjualan Langsung Kemasan di Roastery
-    const salesAll = (await db.get(`
-      SELECT 
-        COUNT(*) as total_transaksi,
-        COALESCE(SUM(qty_pcs), 0) as total_pcs,
-        COALESCE(SUM(total_harga), 0) as total_omset
-      FROM direct_sales
-    `)) || {};
-
-    const salesToday = (await db.get(`
-      SELECT 
-        COUNT(*) as total_transaksi,
-        COALESCE(SUM(qty_pcs), 0) as total_pcs,
-        COALESCE(SUM(total_harga), 0) as total_omset
-      FROM direct_sales
-      WHERE tanggal = ?
-    `, [today])) || {};
-
-    // 7. Penjualan POS Kasir (SUCCESS)
-    const posAll = (await db.get(`
-      SELECT
-        COUNT(*) as total_transaksi,
-        COALESCE(SUM(qty), 0) as total_pcs,
-        COALESCE(SUM(total_harga), 0) as total_omset
-      FROM pos_sales_logs
-      WHERE status = 'SUCCESS'
-    `)) || {};
-
-    const posToday = (await db.get(`
-      SELECT
-        COUNT(*) as total_transaksi,
-        COALESCE(SUM(qty), 0) as total_pcs,
-        COALESCE(SUM(total_harga), 0) as total_omset
-      FROM pos_sales_logs
-      WHERE status = 'SUCCESS' AND substr(tanggal, 1, 10) = ?
-    `, [today])) || {};
-
-    const posUnmapped = (await db.get(`
-      SELECT COUNT(*) as total FROM pos_sales_logs WHERE status = 'UNMAPPED'
-    `)) || {};
-
-    // 8. Ringkasan Piutang Belum Lunas
-    const piutangAll = (await db.get(`
-      SELECT
-        COUNT(*) as total_nota,
-        COALESCE(SUM(total_harga), 0) as total_rp,
-        COALESCE(SUM(CASE WHEN jatuh_tempo < ? THEN 1 ELSE 0 END), 0) as overdue_count,
-        COALESCE(SUM(CASE WHEN jatuh_tempo >= ? AND jatuh_tempo <= date(?, '+3 days') THEN 1 ELSE 0 END), 0) as due_soon_count
-      FROM direct_sales
-      WHERE metode_bayar = 'Piutang' AND status_bayar = 'BELUM_LUNAS'
-    `, [today, today, today])) || {};
-
-    // 9. Biji Matang yang Terpakai untuk Kemasan (Packing)
-    const packedTotal = (await db.get(`
-      SELECT 
-        COALESCE(SUM(total_gram_digunakan), 0) as total_gram
-      FROM packing_logs
-    `)) || {};
-
-    // 10. Detail Lengkap Stok & Penjualan per Produk / Hari
-    const rawBeansList = await db.query('SELECT id, nama_kopi, jenis, origin, stok_gram, hpp_per_gram FROM raw_beans ORDER BY stok_gram DESC, nama_kopi ASC');
-    const roastedBeansList = await db.query('SELECT id, nama_kopi, jenis, stok_gram, hpp_per_gram FROM roasted_beans ORDER BY stok_gram DESC, nama_kopi ASC');
-    const productsList = await db.query('SELECT id, sku_pos, nama_produk, kategori, berat_kemasan_gram, stok_pcs, harga_jual, hpp_per_pcs FROM products ORDER BY nama_produk ASC');
-
-    const soldDirectByProd = await db.query(`
-      SELECT
-        product_id,
-        sku_pos,
-        nama_produk,
-        COALESCE(SUM(qty_pcs), 0) as direct_pcs,
-        COALESCE(SUM(total_harga), 0) as direct_omset
-      FROM direct_sales
-      GROUP BY product_id, sku_pos, nama_produk
-    `);
-
-    const soldPosByProd = await db.query(`
-      SELECT
-        product_id,
-        sku_pos,
-        item_name as nama_produk,
-        COALESCE(SUM(qty), 0) as pos_pcs,
-        COALESCE(SUM(total_harga), 0) as pos_omset
-      FROM pos_sales_logs
-      WHERE status = 'SUCCESS'
-      GROUP BY product_id, sku_pos, item_name
-    `);
+    const rawStat = rawStatRow || {};
+    const roastedStat = roastedStatRow || {};
+    const productStat = productStatRow || {};
+    const roastStats = roastStatsRow || {};
+    const cafeAll = cafeAllRow || {};
+    const cafeToday = cafeTodayRow || {};
+    const salesAll = salesAllRow || {};
+    const salesToday = salesTodayRow || {};
+    const posAll = posAllRow || {};
+    const posToday = posTodayRow || {};
+    const posUnmapped = posUnmappedRow || {};
+    const piutangAll = piutangAllRow || {};
+    const packedTotal = packedTotalRow || {};
 
     const soldMap = new Map();
     for (const row of soldDirectByProd) {
@@ -178,22 +93,6 @@ export const reportService = {
       total_pcs: item.direct_pcs + item.pos_pcs,
       total_omset: item.direct_omset + item.pos_omset
     })).sort((a, b) => b.total_pcs - a.total_pcs);
-
-    const dailyDirect = await db.query(`
-      SELECT substr(tanggal, 1, 10) as tgl, COALESCE(SUM(qty_pcs), 0) as pcs, COALESCE(SUM(total_harga), 0) as omset
-      FROM direct_sales
-      GROUP BY substr(tanggal, 1, 10)
-      ORDER BY tgl DESC
-      LIMIT 14
-    `);
-    const dailyPos = await db.query(`
-      SELECT substr(tanggal, 1, 10) as tgl, COALESCE(SUM(qty), 0) as pcs, COALESCE(SUM(total_harga), 0) as omset
-      FROM pos_sales_logs
-      WHERE status = 'SUCCESS'
-      GROUP BY substr(tanggal, 1, 10)
-      ORDER BY tgl DESC
-      LIMIT 14
-    `);
 
     const dailyMap = new Map();
     for (const d of dailyDirect) {

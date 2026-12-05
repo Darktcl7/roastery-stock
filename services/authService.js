@@ -41,19 +41,25 @@ export function verifyToken(token) {
   }
 }
 
+let defaultUsersEnsured = false;
+
 export const authService = {
   async ensureDefaultUsers() {
+    if (defaultUsersEnsured) return;
     const count = await db.get('SELECT COUNT(*) as total FROM users');
     if ((count?.total || 0) === 0) {
-      await db.run(
-        'INSERT INTO users (username, nama_lengkap, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)',
-        ['admin', 'Administrator', hashPassword('admin123'), 'admin']
-      );
-      await db.run(
-        'INSERT INTO users (username, nama_lengkap, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)',
-        ['pegawai', 'Pegawai Roastery', hashPassword('pegawai123'), 'pegawai']
-      );
+      await db.batch([
+        {
+          sql: 'INSERT INTO users (username, nama_lengkap, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)',
+          args: ['admin', 'Administrator', hashPassword('admin123'), 'admin']
+        },
+        {
+          sql: 'INSERT INTO users (username, nama_lengkap, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)',
+          args: ['pegawai', 'Pegawai Roastery', hashPassword('pegawai123'), 'pegawai']
+        }
+      ]);
     }
+    defaultUsersEnsured = true;
   },
 
   async login(username, password) {

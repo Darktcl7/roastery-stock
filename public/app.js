@@ -280,7 +280,80 @@ async function filterMutations(type) {
   }
 }
 
-window.refreshAppData = async function() {
+window.refreshActiveTabData = async function() {
+  if (!window.state.user) return;
+  const tab = window.state.activeTab;
+  const admin = isCurrentUserAdmin();
+
+  try {
+    if (tab === 'dashboard' && admin) {
+      const [stats, alertData] = await Promise.all([
+        API.getStats(),
+        API.getAlerts().catch(() => window.state.alertData)
+      ]);
+      window.state.stats = stats;
+      window.state.alertData = alertData;
+      checkAndTriggerStockAlerts(alertData);
+    } else if (tab === 'raw' && admin) {
+      const [rawBeans, purchases] = await Promise.all([API.getRawBeans(), API.getPurchases()]);
+      window.state.rawBeans = rawBeans;
+      window.state.purchases = purchases;
+    } else if (tab === 'roasted') {
+      const [rawBeans, roastedBeans, roastLogs] = await Promise.all([
+        API.getRawBeans(),
+        API.getRoastedBeans(),
+        API.getRoastLogs()
+      ]);
+      window.state.rawBeans = rawBeans;
+      window.state.roastedBeans = roastedBeans;
+      window.state.roastLogs = roastLogs;
+    } else if (tab === 'cafe') {
+      const [cafeTransfers, roastedBeans] = await Promise.all([
+        API.getCafeTransfers(),
+        API.getRoastedBeans()
+      ]);
+      window.state.cafeTransfers = cafeTransfers;
+      window.state.roastedBeans = roastedBeans;
+    } else if (tab === 'packing') {
+      const [products, packingLogs, roastedBeans] = await Promise.all([
+        API.getProducts(),
+        API.getPackingLogs(),
+        API.getRoastedBeans()
+      ]);
+      window.state.products = products;
+      window.state.packingLogs = packingLogs;
+      window.state.roastedBeans = roastedBeans;
+    } else if (tab === 'sales') {
+      const [directSales, products] = await Promise.all([
+        API.getDirectSales(),
+        API.getProducts()
+      ]);
+      window.state.directSales = directSales;
+      window.state.products = products;
+    } else if (tab === 'pos' && admin) {
+      const [posLogs, unmappedPos, products] = await Promise.all([
+        API.getPosLogs().catch(() => []),
+        API.getUnmappedPos().catch(() => []),
+        API.getProducts()
+      ]);
+      window.state.posLogs = posLogs;
+      window.state.unmappedPos = unmappedPos;
+      window.state.products = products;
+    } else if (tab === 'mutations' && admin) {
+      window.state.mutations = await API.getMutations(window.state.mutationFilter);
+    }
+    renderActiveView();
+  } catch (err) {
+    console.error('Gagal memperbarui tab aktif:', err);
+  }
+};
+
+window.refreshAppData = async function(fast = false) {
+  if (fast) {
+    await window.refreshActiveTabData();
+    setTimeout(() => { loadAllData(); }, 50);
+    return;
+  }
   await loadAllData();
   renderActiveView();
 };
@@ -317,8 +390,8 @@ async function deleteRecord(type, id, label = '') {
 
   try {
     await handler.fn(id);
-    Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Data berhasil dihapus dan stok telah disesuaikan.', timer: 1600, showConfirmButton: false });
-    await window.refreshAppData();
+    Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Data berhasil dihapus dan stok telah disesuaikan.', timer: 1400, showConfirmButton: false });
+    window.refreshAppData(true);
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'Tidak Dapat Dihapus', text: err.message });
   }
@@ -340,8 +413,8 @@ async function markSaleAsPaid(id, invoiceNo = '') {
 
   try {
     await API.markDirectSalePaid(id);
-    Swal.fire({ icon: 'success', title: 'Lunas!', text: `Nota ${invoiceNo} ditandai lunas.`, timer: 1600, showConfirmButton: false });
-    await window.refreshAppData();
+    Swal.fire({ icon: 'success', title: 'Lunas!', text: `Nota ${invoiceNo} ditandai lunas.`, timer: 1400, showConfirmButton: false });
+    window.refreshAppData(true);
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
   }

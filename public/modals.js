@@ -660,174 +660,199 @@ function addRecipeRow() {
 
 
 // ==================== FORM SUBMITTERS (PART 1) ====================
-async function submitRawPurchase(e) {
+async function withSubmitLock(e, fn) {
   e.preventDefault();
-  try {
-    const beanSelect = document.getElementById('buy-bean-select').value;
-    const isNew = beanSelect === 'NEW';
-    const raw_bean_id = isNew ? null : beanSelect;
-    const nama_kopi = document.getElementById('buy-name')?.value;
-    const jenis = document.getElementById('buy-jenis')?.value;
-    const origin = document.getElementById('buy-origin')?.value;
-    const weightVal = parseFloat(document.getElementById('buy-weight').value);
-    const unit = document.getElementById('buy-unit').value;
-    const berat_gram = unit === 'kg' ? weightVal * 1000 : weightVal;
-    const harga_total = parseFloat(document.getElementById('buy-price').value);
-    const tanggal = document.getElementById('buy-date').value;
-    const supplier = document.getElementById('buy-supplier').value;
-    const catatan = document.getElementById('buy-notes').value;
-
-    await API.savePurchase({ raw_bean_id, nama_kopi, jenis, origin, berat_gram, harga_total, tanggal, supplier, catatan });
-    Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Stok Green Bean berhasil dicatat.', timer: 1800, showConfirmButton: false });
-    closeModal();
-    await window.refreshAppData();
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+  const form = e.target;
+  const btn = form?.querySelector('button[type="submit"]');
+  if (btn && btn.disabled) return;
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
   }
+  try {
+    await fn();
+  } finally {
+    if (btn && document.body.contains(btn)) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+async function submitRawPurchase(e) {
+  return withSubmitLock(e, async () => {
+    try {
+      const beanSelect = document.getElementById('buy-bean-select').value;
+      const isNew = beanSelect === 'NEW';
+      const raw_bean_id = isNew ? null : beanSelect;
+      const nama_kopi = document.getElementById('buy-name')?.value;
+      const jenis = document.getElementById('buy-jenis')?.value;
+      const origin = document.getElementById('buy-origin')?.value;
+      const weightVal = parseFloat(document.getElementById('buy-weight').value);
+      const unit = document.getElementById('buy-unit').value;
+      const berat_gram = unit === 'kg' ? weightVal * 1000 : weightVal;
+      const harga_total = parseFloat(document.getElementById('buy-price').value);
+      const tanggal = document.getElementById('buy-date').value;
+      const supplier = document.getElementById('buy-supplier').value;
+      const catatan = document.getElementById('buy-notes').value;
+
+      await API.savePurchase({ raw_bean_id, nama_kopi, jenis, origin, berat_gram, harga_total, tanggal, supplier, catatan });
+      closeModal();
+      Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Stok Green Bean berhasil dicatat.', timer: 1400, showConfirmButton: false });
+      window.refreshAppData(true);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+    }
+  });
 }
 
 async function submitRoasting(e) {
-  e.preventDefault();
-  try {
-    const raw_bean_id = parseInt(document.getElementById('roast-raw-select').value);
-    const rawW = parseFloat(document.getElementById('roast-raw-weight').value);
-    const rawUnit = document.getElementById('roast-raw-unit').value;
-    const berat_mentah_gram = rawUnit === 'kg' ? rawW * 1000 : rawW;
+  return withSubmitLock(e, async () => {
+    try {
+      const raw_bean_id = parseInt(document.getElementById('roast-raw-select').value);
+      const rawW = parseFloat(document.getElementById('roast-raw-weight').value);
+      const rawUnit = document.getElementById('roast-raw-unit').value;
+      const berat_mentah_gram = rawUnit === 'kg' ? rawW * 1000 : rawW;
 
-    const roastedW = parseFloat(document.getElementById('roast-roasted-weight').value);
-    const roastedUnit = document.getElementById('roast-roasted-unit').value;
-    const berat_matang_gram = roastedUnit === 'kg' ? roastedW * 1000 : roastedW;
+      const roastedW = parseFloat(document.getElementById('roast-roasted-weight').value);
+      const roastedUnit = document.getElementById('roast-roasted-unit').value;
+      const berat_matang_gram = roastedUnit === 'kg' ? roastedW * 1000 : roastedW;
 
-    const targetVal = document.getElementById('roast-target-roasted').value;
-    const roasted_bean_id = targetVal ? parseInt(targetVal) : null;
-    const roast_level = document.getElementById('roast-level').value;
-    const operator = document.getElementById('roast-operator').value;
-    const tanggal = document.getElementById('roast-date').value;
-    const catatan = document.getElementById('roast-notes').value;
+      const targetVal = document.getElementById('roast-target-roasted').value;
+      const roasted_bean_id = targetVal ? parseInt(targetVal) : null;
+      const roast_level = document.getElementById('roast-level').value;
+      const operator = document.getElementById('roast-operator').value;
+      const tanggal = document.getElementById('roast-date').value;
+      const catatan = document.getElementById('roast-notes').value;
 
-    const res = await API.saveRoasting({ raw_bean_id, roasted_bean_id, berat_mentah_gram, berat_matang_gram, roast_level, operator, tanggal, catatan });
-    const emailAlertHtml = res.email_alert?.sent
-      ? `<p class="text-emerald-700 font-semibold mt-1"><i class="fa-solid fa-envelope-circle-check mr-1"></i> Email stok menipis dikirim ke <strong>${res.email_alert.to}</strong></p>`
-      : (res.email_alert?.triggered && res.email_alert?.reason
-        ? `<p class="text-amber-700 text-xs mt-1"><i class="fa-solid fa-circle-info mr-1"></i> Email otomatis belum terkirim: ${res.email_alert.reason}</p>`
-        : '');
+      const res = await API.saveRoasting({ raw_bean_id, roasted_bean_id, berat_mentah_gram, berat_matang_gram, roast_level, operator, tanggal, catatan });
+      closeModal();
+      const emailAlertHtml = res.email_alert?.sent
+        ? `<p class="text-emerald-700 font-semibold mt-1"><i class="fa-solid fa-envelope-circle-check mr-1"></i> Email stok menipis dikirim ke <strong>${res.email_alert.to}</strong></p>`
+        : (res.email_alert?.triggered && res.email_alert?.reason
+          ? `<p class="text-amber-700 text-xs mt-1"><i class="fa-solid fa-circle-info mr-1"></i> Email otomatis belum terkirim: ${res.email_alert.reason}</p>`
+          : '');
 
-    Swal.fire({
-      icon: 'success',
-      title: 'Batch Sangrai Berhasil!',
-      html: `
-        <div class="text-left text-sm space-y-1">
-          <p><strong>Batch:</strong> ${res.batch_no}</p>
-          <p><strong>Susut Aktual:</strong> ${res.persen_susut}% (${res.berat_susut_gram} gr)</p>
-          <p><strong>Status:</strong> ${res.status_susut}</p>
-          <p><strong>Stok Curah Ditambah:</strong> +${res.berat_matang_gram} gr</p>
-          ${emailAlertHtml}
-        </div>
-      `
-    });
-    closeModal();
-    await window.refreshAppData();
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'Gagal Sangrai', text: err.message });
-  }
+      Swal.fire({
+        icon: 'success',
+        title: 'Batch Sangrai Berhasil!',
+        html: `
+          <div class="text-left text-sm space-y-1">
+            <p><strong>Batch:</strong> ${res.batch_no}</p>
+            <p><strong>Susut Aktual:</strong> ${res.persen_susut}% (${res.berat_susut_gram} gr)</p>
+            <p><strong>Status:</strong> ${res.status_susut}</p>
+            <p><strong>Stok Curah Ditambah:</strong> +${res.berat_matang_gram} gr</p>
+            ${emailAlertHtml}
+          </div>
+        `
+      });
+      window.refreshAppData(true);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal Sangrai', text: err.message });
+    }
+  });
 }
 
 async function submitPacking(e) {
-  e.preventDefault();
-  try {
-    const product_id = parseInt(document.getElementById('pack-product-select').value);
-    const qty_pcs = parseInt(document.getElementById('pack-qty').value);
-    const operator = document.getElementById('pack-operator').value;
-    const tanggal = document.getElementById('pack-date').value;
-    const catatan = document.getElementById('pack-notes').value;
+  return withSubmitLock(e, async () => {
+    try {
+      const product_id = parseInt(document.getElementById('pack-product-select').value);
+      const qty_pcs = parseInt(document.getElementById('pack-qty').value);
+      const operator = document.getElementById('pack-operator').value;
+      const tanggal = document.getElementById('pack-date').value;
+      const catatan = document.getElementById('pack-notes').value;
 
-    const res = await API.savePacking({ product_id, qty_pcs, operator, tanggal, catatan });
-    Swal.fire({
-      icon: 'success',
-      title: 'Kemas Produk Selesai!',
-      html: `
-        <div class="text-left text-sm space-y-1">
-          <p><strong>Batch:</strong> ${res.batch_no}</p>
-          <p><strong>Produk:</strong> ${res.nama_produk}</p>
-          <p><strong>Jumlah Jadi:</strong> +${res.qty_pcs} bungkus</p>
-          <p><strong>Curah Terpotong:</strong> ${(res.total_gram_digunakan/1000).toFixed(2)} Kg</p>
-        </div>
-      `
-    });
-    closeModal();
-    await window.refreshAppData();
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'Gagal Packing', text: err.message });
-  }
+      const res = await API.savePacking({ product_id, qty_pcs, operator, tanggal, catatan });
+      closeModal();
+      Swal.fire({
+        icon: 'success',
+        title: 'Kemas Produk Selesai!',
+        html: `
+          <div class="text-left text-sm space-y-1">
+            <p><strong>Batch:</strong> ${res.batch_no}</p>
+            <p><strong>Produk:</strong> ${res.nama_produk}</p>
+            <p><strong>Jumlah Jadi:</strong> +${res.qty_pcs} bungkus</p>
+            <p><strong>Curah Terpotong:</strong> ${(res.total_gram_digunakan/1000).toFixed(2)} Kg</p>
+          </div>
+        `
+      });
+      window.refreshAppData(true);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal Packing', text: err.message });
+    }
+  });
 }
 
 
 // ==================== FORM SUBMITTERS (PART 2) ====================
 async function submitPosSimPayload(e) {
-  e.preventDefault();
-  try {
-    const raw = document.getElementById('pos-sim-payload').value;
-    const body = JSON.parse(raw);
-    const res = await API.sendPosSale(body);
+  return withSubmitLock(e, async () => {
+    try {
+      const raw = document.getElementById('pos-sim-payload').value;
+      const body = JSON.parse(raw);
+      const res = await API.sendPosSale(body);
+      closeModal();
 
-    if (res.unmapped_count > 0 && res.success_count === 0) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Peringatan SKU Kasir!',
-        text: `Terdapat ${res.unmapped_count} item dari POS yang SKU-nya belum terdaftar di produk roastery.`
-      });
-    } else {
-      Swal.fire({
-        icon: 'success',
-        title: 'Penjualan POS Sukses!',
-        html: `
-          <div class="text-left text-sm space-y-1">
-            <p><strong>Order ID:</strong> ${res.order_id}</p>
-            <p><strong>Berhasil Potong Stok:</strong> ${res.success_count} item</p>
-            ${res.unmapped_count > 0 ? `<p class="text-amber-600 font-bold">⚠️ Belum Dipetakan: ${res.unmapped_count} item</p>` : ''}
-          </div>
-        `
-      });
+      if (res.unmapped_count > 0 && res.success_count === 0) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'Peringatan SKU Kasir!',
+          text: `Terdapat ${res.unmapped_count} item dari POS yang SKU-nya belum terdaftar di produk roastery.`
+        });
+      } else {
+        Swal.fire({
+          icon: 'success',
+          title: 'Penjualan POS Sukses!',
+          html: `
+            <div class="text-left text-sm space-y-1">
+              <p><strong>Order ID:</strong> ${res.order_id}</p>
+              <p><strong>Berhasil Potong Stok:</strong> ${res.success_count} item</p>
+              ${res.unmapped_count > 0 ? `<p class="text-amber-600 font-bold">⚠️ Belum Dipetakan: ${res.unmapped_count} item</p>` : ''}
+            </div>
+          `
+        });
+      }
+      window.refreshAppData(true);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Format POS Salah', text: err.message });
     }
-    closeModal();
-    await window.refreshAppData();
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'Format POS Salah', text: err.message });
-  }
+  });
 }
 
 async function submitNewProduct(e) {
-  e.preventDefault();
-  try {
-    const sku_pos = document.getElementById('prod-sku').value;
-    const nama_produk = document.getElementById('prod-name').value;
-    const kategori = document.getElementById('prod-cat').value;
-    const berat_kemasan_gram = parseFloat(document.getElementById('prod-weight').value);
-    const harga_jual = parseFloat(document.getElementById('prod-price').value);
-    const biaya_kemasan = parseFloat(document.getElementById('prod-pack-cost').value);
+  return withSubmitLock(e, async () => {
+    try {
+      const sku_pos = document.getElementById('prod-sku').value;
+      const nama_produk = document.getElementById('prod-name').value;
+      const kategori = document.getElementById('prod-cat').value;
+      const berat_kemasan_gram = parseFloat(document.getElementById('prod-weight').value);
+      const harga_jual = parseFloat(document.getElementById('prod-price').value);
+      const biaya_kemasan = parseFloat(document.getElementById('prod-pack-cost').value);
 
-    const rows = document.querySelectorAll('#recipe-rows-container > div');
-    const recipes = [];
-    rows.forEach(r => {
-      const beanId = r.querySelector('.recipe-roasted-id').value;
-      const gram = parseFloat(r.querySelector('.recipe-gram').value) || 0;
-      const pct = parseFloat(r.querySelector('.recipe-percent').value) || 0;
-      if (beanId && gram > 0) {
-        recipes.push({ roasted_bean_id: beanId, takaran_gram: gram, persen_blend: pct });
+      const rows = document.querySelectorAll('#recipe-rows-container > div');
+      const recipes = [];
+      rows.forEach(r => {
+        const beanId = r.querySelector('.recipe-roasted-id').value;
+        const gram = parseFloat(r.querySelector('.recipe-gram').value) || 0;
+        const pct = parseFloat(r.querySelector('.recipe-percent').value) || 0;
+        if (beanId && gram > 0) {
+          recipes.push({ roasted_bean_id: beanId, takaran_gram: gram, persen_blend: pct });
+        }
+      });
+
+      if (recipes.length === 0) {
+        throw new Error('Minimal harus ada 1 biji matang curah dalam resep!');
       }
-    });
 
-    if (recipes.length === 0) {
-      throw new Error('Minimal harus ada 1 biji matang curah dalam resep!');
+      await API.saveProduct({ sku_pos, nama_produk, kategori, berat_kemasan_gram, harga_jual, biaya_kemasan, recipes });
+      closeModal();
+      Swal.fire({ icon: 'success', title: 'Produk Terdaftar!', text: `SKU ${sku_pos} siap digunakan untuk sinkronisasi POS.` });
+      window.refreshAppData(true);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal Tambah Produk', text: err.message });
     }
-
-    await API.saveProduct({ sku_pos, nama_produk, kategori, berat_kemasan_gram, harga_jual, biaya_kemasan, recipes });
-    Swal.fire({ icon: 'success', title: 'Produk Terdaftar!', text: `SKU ${sku_pos} siap digunakan untuk sinkronisasi POS.` });
-    closeModal();
-    await window.refreshAppData();
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'Gagal Tambah Produk', text: err.message });
-  }
+  });
 }
 
 
@@ -965,37 +990,38 @@ function calcCafeTransferPreview() {
 }
 
 async function submitCafeTransfer(e) {
-  e.preventDefault();
-  try {
-    const roasted_bean_id = parseInt(document.getElementById('cafe-bean-select').value);
-    const weightVal = parseFloat(document.getElementById('cafe-weight').value);
-    const unit = document.getElementById('cafe-unit').value;
-    const berat_gram = unit === 'kg' ? weightVal * 1000 : weightVal;
-    const tujuan_bar = document.getElementById('cafe-bar').value;
-    const barista_penerima = document.getElementById('cafe-barista').value;
-    const operator = document.getElementById('cafe-operator').value;
-    const tanggal = document.getElementById('cafe-date').value;
-    const catatan = document.getElementById('cafe-notes').value;
+  return withSubmitLock(e, async () => {
+    try {
+      const roasted_bean_id = parseInt(document.getElementById('cafe-bean-select').value);
+      const weightVal = parseFloat(document.getElementById('cafe-weight').value);
+      const unit = document.getElementById('cafe-unit').value;
+      const berat_gram = unit === 'kg' ? weightVal * 1000 : weightVal;
+      const tujuan_bar = document.getElementById('cafe-bar').value;
+      const barista_penerima = document.getElementById('cafe-barista').value;
+      const operator = document.getElementById('cafe-operator').value;
+      const tanggal = document.getElementById('cafe-date').value;
+      const catatan = document.getElementById('cafe-notes').value;
 
-    const res = await API.saveCafeTransfer({ roasted_bean_id, berat_gram, tujuan_bar, barista_penerima, operator, tanggal, catatan });
-    Swal.fire({
-      icon: 'success',
-      title: 'Biji Terkirim ke Cafe!',
-      html: `
-        <div class="text-left text-sm space-y-1">
-          <p><strong>No. Transfer:</strong> ${res.transfer_no}</p>
-          <p><strong>Biji Kopi:</strong> ${res.nama_kopi}</p>
-          <p><strong>Berat Dikirim:</strong> ${formatKg(res.berat_gram)}</p>
-          <p><strong>Tujuan:</strong> ${res.tujuan_bar}</p>
-          <p><strong>Nilai Modal:</strong> ${formatRp(res.total_nilai_modal)}</p>
-        </div>
-      `
-    });
-    closeModal();
-    await window.refreshAppData();
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'Gagal Alokasi', text: err.message });
-  }
+      const res = await API.saveCafeTransfer({ roasted_bean_id, berat_gram, tujuan_bar, barista_penerima, operator, tanggal, catatan });
+      closeModal();
+      Swal.fire({
+        icon: 'success',
+        title: 'Biji Terkirim ke Cafe!',
+        html: `
+          <div class="text-left text-sm space-y-1">
+            <p><strong>No. Transfer:</strong> ${res.transfer_no}</p>
+            <p><strong>Biji Kopi:</strong> ${res.nama_kopi}</p>
+            <p><strong>Berat Dikirim:</strong> ${formatKg(res.berat_gram)}</p>
+            <p><strong>Tujuan:</strong> ${res.tujuan_bar}</p>
+            <p><strong>Nilai Modal:</strong> ${formatRp(res.total_nilai_modal)}</p>
+          </div>
+        `
+      });
+      window.refreshAppData(true);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal Alokasi', text: err.message });
+    }
+  });
 }
 
 
@@ -1168,39 +1194,40 @@ function toggleDueDateField(method) {
 }
 
 async function submitDirectSale(e) {
-  e.preventDefault();
-  try {
-    const product_id = parseInt(document.getElementById('sale-product-select').value);
-    const qty_pcs = parseInt(document.getElementById('sale-qty').value);
-    const harga_satuan = parseFloat(document.getElementById('sale-price').value);
-    const nama_customer = document.getElementById('sale-customer').value;
-    const metode_bayar = document.getElementById('sale-payment').value;
-    const jatuh_tempo = metode_bayar === 'Piutang' ? document.getElementById('sale-due-date').value : null;
-    const kasir = document.getElementById('sale-kasir').value;
-    const tanggal = document.getElementById('sale-date').value;
-    const catatan = document.getElementById('sale-notes').value;
+  return withSubmitLock(e, async () => {
+    try {
+      const product_id = parseInt(document.getElementById('sale-product-select').value);
+      const qty_pcs = parseInt(document.getElementById('sale-qty').value);
+      const harga_satuan = parseFloat(document.getElementById('sale-price').value);
+      const nama_customer = document.getElementById('sale-customer').value;
+      const metode_bayar = document.getElementById('sale-payment').value;
+      const jatuh_tempo = metode_bayar === 'Piutang' ? document.getElementById('sale-due-date').value : null;
+      const kasir = document.getElementById('sale-kasir').value;
+      const tanggal = document.getElementById('sale-date').value;
+      const catatan = document.getElementById('sale-notes').value;
 
-    const res = await API.saveDirectSale({ product_id, qty_pcs, harga_satuan, nama_customer, metode_bayar, jatuh_tempo, kasir, tanggal, catatan });
-    Swal.fire({
-      icon: 'success',
-      title: 'Penjualan Berhasil!',
-      html: `
-        <div class="text-left text-sm space-y-1">
-          <p><strong>Nota:</strong> ${res.invoice_no}</p>
-          <p><strong>Customer:</strong> ${res.nama_customer}</p>
-          <p><strong>Produk:</strong> ${res.nama_produk}</p>
-          <p><strong>Jumlah:</strong> ${res.qty_pcs} pcs</p>
-          <p><strong>Total Bayar:</strong> ${formatRp(res.total_harga)}</p>
-          <p><strong>Metode:</strong> ${res.metode_bayar}${res.jatuh_tempo ? ` (Jatuh Tempo: ${res.jatuh_tempo})` : ''}</p>
-          <p><strong>Sisa Stok Kemasan:</strong> ${res.sisa_stok} pcs</p>
-        </div>
-      `
-    });
-    closeModal();
-    await window.refreshAppData();
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'Gagal Transaksi', text: err.message });
-  }
+      const res = await API.saveDirectSale({ product_id, qty_pcs, harga_satuan, nama_customer, metode_bayar, jatuh_tempo, kasir, tanggal, catatan });
+      closeModal();
+      Swal.fire({
+        icon: 'success',
+        title: 'Penjualan Berhasil!',
+        html: `
+          <div class="text-left text-sm space-y-1">
+            <p><strong>Nota:</strong> ${res.invoice_no}</p>
+            <p><strong>Customer:</strong> ${res.nama_customer}</p>
+            <p><strong>Produk:</strong> ${res.nama_produk}</p>
+            <p><strong>Jumlah:</strong> ${res.qty_pcs} pcs</p>
+            <p><strong>Total Bayar:</strong> ${formatRp(res.total_harga)}</p>
+            <p><strong>Metode:</strong> ${res.metode_bayar}${res.jatuh_tempo ? ` (Jatuh Tempo: ${res.jatuh_tempo})` : ''}</p>
+            <p><strong>Sisa Stok Kemasan:</strong> ${res.sisa_stok} pcs</p>
+          </div>
+        `
+      });
+      window.refreshAppData(true);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal Transaksi', text: err.message });
+    }
+  });
 }
 
 // ==================== MODAL POP-UP PERINGATAN STOK MENIPIS & PIUTANG ====================
@@ -1402,19 +1429,20 @@ async function requestBrowserNotificationPermission() {
 }
 
 async function submitAlertSettings(e) {
-  e.preventDefault();
-  try {
-    const min_green_bean_kg = parseFloat(document.getElementById('alert-min-kg').value);
-    const whatsapp_number = document.getElementById('alert-wa').value;
-    const alert_email = document.getElementById('alert-email').value;
+  return withSubmitLock(e, async () => {
+    try {
+      const min_green_bean_kg = parseFloat(document.getElementById('alert-min-kg').value);
+      const whatsapp_number = document.getElementById('alert-wa').value;
+      const alert_email = document.getElementById('alert-email').value;
 
-    await API.saveAlertSettings({ min_green_bean_kg, whatsapp_number, alert_email, enable_browser_push: 1 });
-    Swal.fire({ icon: 'success', title: 'Tersimpan!', text: 'Batas alert dan kontak notifikasi berhasil diperbarui.' });
-    closeModal();
-    await window.refreshAppData();
-  } catch (err) {
-    Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
-  }
+      await API.saveAlertSettings({ min_green_bean_kg, whatsapp_number, alert_email, enable_browser_push: 1 });
+      closeModal();
+      Swal.fire({ icon: 'success', title: 'Tersimpan!', text: 'Batas alert dan kontak notifikasi berhasil diperbarui.', timer: 1400, showConfirmButton: false });
+      window.refreshAppData(true);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal', text: err.message });
+    }
+  });
 }
 
 async function testSendAlertEmail() {

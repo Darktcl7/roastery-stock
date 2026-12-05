@@ -26,32 +26,37 @@ export const cafeTransferService = {
     }
 
     const newStok = roastedBean.stok_gram - berat_gram;
-    await db.run("UPDATE roasted_beans SET stok_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?", [newStok, roastedBean.id]);
-
     const transfer_no = `CAFE-${Date.now().toString().slice(-8)}`;
     const hpp_per_gram = roastedBean.hpp_per_gram || 0;
     const total_nilai_modal = berat_gram * hpp_per_gram;
 
-    await db.run(`
-      INSERT INTO cafe_transfers (transfer_no, tanggal, roasted_bean_id, berat_gram, tujuan_bar, barista_penerima, operator, hpp_per_gram, total_nilai_modal, catatan)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      transfer_no,
-      tanggal,
-      roastedBean.id,
-      berat_gram,
-      tujuan_bar || 'Bar Espresso',
-      barista_penerima || 'Barista Cafe',
-      operator || 'Operator Roastery',
-      hpp_per_gram,
-      total_nilai_modal,
-      catatan || ''
+    await db.batch([
+      {
+        sql: "UPDATE roasted_beans SET stok_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+        args: [newStok, roastedBean.id]
+      },
+      {
+        sql: `INSERT INTO cafe_transfers (transfer_no, tanggal, roasted_bean_id, berat_gram, tujuan_bar, barista_penerima, operator, hpp_per_gram, total_nilai_modal, catatan)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          transfer_no,
+          tanggal,
+          roastedBean.id,
+          berat_gram,
+          tujuan_bar || 'Bar Espresso',
+          barista_penerima || 'Barista Cafe',
+          operator || 'Operator Roastery',
+          hpp_per_gram,
+          total_nilai_modal,
+          catatan || ''
+        ]
+      },
+      {
+        sql: `INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: ['ROASTED', roastedBean.id, roastedBean.nama_kopi, 'TRANSFER_CAFE', -berat_gram, 'gram', newStok, transfer_no, `Alokasi ke Cafe (${tujuan_bar || 'Bar Espresso'})`]
+      }
     ]);
-
-    await db.run(`
-      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, ['ROASTED', roastedBean.id, roastedBean.nama_kopi, 'TRANSFER_CAFE', -berat_gram, 'gram', newStok, transfer_no, `Alokasi ke Cafe (${tujuan_bar || 'Bar Espresso'})`]);
 
     return {
       success: true,

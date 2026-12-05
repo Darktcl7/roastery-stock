@@ -26,6 +26,9 @@ export const rawBeanService = {
     }
 
     let beanId = raw_bean_id ? parseInt(raw_bean_id) : null;
+    let finalNama = nama_kopi;
+    let finalStok = berat_gram;
+    const batchOps = [];
 
     if (!beanId) {
       const hpp = harga_total / berat_gram;
@@ -35,41 +38,44 @@ export const rawBeanService = {
       `, [nama_kopi, jenis || 'Arabika', origin || '', berat_gram, hpp]);
       beanId = Number(res.lastInsertRowid);
     } else {
-      const cur = await db.get('SELECT * FROM raw_beans WHERE id = ?', [beanId]);
+      const [cur, settings] = await Promise.all([
+        db.get('SELECT * FROM raw_beans WHERE id = ?', [beanId]),
+        alertService.getSettings()
+      ]);
       if (!cur) throw new Error('Green bean tidak ditemukan');
 
+      finalNama = cur.nama_kopi;
       const oldStok = cur.stok_gram || 0;
       const oldHpp = cur.hpp_per_gram || 0;
       const newStok = oldStok + berat_gram;
       const newHpp = newStok > 0 ? ((oldStok * oldHpp) + harga_total) / newStok : 0;
+      finalStok = newStok;
 
-      const settings = await alertService.getSettings();
       const thresholdGram = (parseFloat(settings.min_green_bean_kg) || 5.0) * 1000;
       const resetAlertFlag = newStok > thresholdGram ? 0 : (cur.low_stock_alert_sent || 0);
 
-      await db.run(`
-        UPDATE raw_beans
-        SET stok_gram = ?, hpp_per_gram = ?, low_stock_alert_sent = ?, updated_at = datetime('now', 'localtime')
-        WHERE id = ?
-      `, [newStok, newHpp, resetAlertFlag, beanId]);
+      batchOps.push({
+        sql: `UPDATE raw_beans SET stok_gram = ?, hpp_per_gram = ?, low_stock_alert_sent = ?, updated_at = datetime('now', 'localtime') WHERE id = ?`,
+        args: [newStok, newHpp, resetAlertFlag, beanId]
+      });
     }
 
     const harga_per_kg = (harga_total / berat_gram) * 1000;
     const hpp_per_gram = harga_total / berat_gram;
 
-    await db.run(`
-      INSERT INTO raw_bean_purchases (raw_bean_id, tanggal, berat_gram, harga_total, harga_per_kg, hpp_per_gram, supplier, catatan)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `, [beanId, tanggal, berat_gram, harga_total, harga_per_kg, hpp_per_gram, supplier || '', catatan || '']);
+    batchOps.push(
+      {
+        sql: `INSERT INTO raw_bean_purchases (raw_bean_id, tanggal, berat_gram, harga_total, harga_per_kg, hpp_per_gram, supplier, catatan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [beanId, tanggal, berat_gram, harga_total, harga_per_kg, hpp_per_gram, supplier || '', catatan || '']
+      },
+      {
+        sql: `INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: ['RAW', beanId, finalNama, 'MASUK', berat_gram, 'gram', finalStok, `PO-${Date.now().toString().slice(-6)}`, `Green bean masuk: ${supplier || '-'}`]
+      }
+    );
 
-    const updated = await db.get('SELECT * FROM raw_beans WHERE id = ?', [beanId]);
-
-    await db.run(`
-      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, ['RAW', beanId, updated.nama_kopi, 'MASUK', berat_gram, 'gram', updated.stok_gram, `PO-${Date.now().toString().slice(-6)}`, `Green bean masuk: ${supplier || '-'}`]);
-
-    return { success: true, raw_bean: updated };
+    await db.batch(batchOps);
+    return { success: true, raw_bean: { id: beanId, nama_kopi: finalNama, stok_gram: finalStok } };
   },
 
   async deletePurchase(id) {

@@ -50,7 +50,6 @@ function isAdmin(user) {
 
 export async function handleApiRequest(req, res) {
   await initDatabase();
-  await authService.ensureDefaultUsers();
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;

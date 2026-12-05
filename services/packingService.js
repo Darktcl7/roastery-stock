@@ -70,15 +70,16 @@ export const packingService = {
     qty_pcs = parseInt(qty_pcs);
     if (!qty_pcs || qty_pcs <= 0) throw new Error('Jumlah bungkus (qty) harus > 0');
 
-    const product = await db.get('SELECT * FROM products WHERE id = ?', [product_id]);
+    const [product, recipes] = await Promise.all([
+      db.get('SELECT * FROM products WHERE id = ?', [product_id]),
+      db.query(`
+        SELECT r.*, rb.nama_kopi, rb.stok_gram
+        FROM product_recipes r
+        JOIN roasted_beans rb ON r.roasted_bean_id = rb.id
+        WHERE r.product_id = ?
+      `, [product_id])
+    ]);
     if (!product) throw new Error('Produk tidak ditemukan');
-
-    const recipes = await db.query(`
-      SELECT r.*, rb.nama_kopi, rb.stok_gram
-      FROM product_recipes r
-      JOIN roasted_beans rb ON r.roasted_bean_id = rb.id
-      WHERE r.product_id = ?
-    `, [product_id]);
 
     if (!recipes || recipes.length === 0) {
       throw new Error(`Produk "${product.nama_produk}" belum memiliki resep komposisi.`);
@@ -106,30 +107,44 @@ export const packingService = {
     }
 
     const batch_no = `PACK-${Date.now().toString().slice(-8)}`;
+    const batchOps = [];
 
     for (const r of reqs) {
       const sisa = r.stokLama - r.butuhGram;
-      await db.run("UPDATE roasted_beans SET stok_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?", [sisa, r.roasted_bean_id]);
-
-      await db.run(`
-        INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `, ['ROASTED', r.roasted_bean_id, r.nama, 'PACKING_OUT', -r.butuhGram, 'gram', sisa, batch_no, `Packing ${qty_pcs} pcs ${product.nama_produk}`]);
+      batchOps.push(
+        {
+          sql: "UPDATE roasted_beans SET stok_gram = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+          args: [sisa, r.roasted_bean_id]
+        },
+        {
+          sql: `INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: ['ROASTED', r.roasted_bean_id, r.nama, 'PACKING_OUT', -r.butuhGram, 'gram', sisa, batch_no, `Packing ${qty_pcs} pcs ${product.nama_produk}`]
+        }
+      );
     }
 
     const newStok = product.stok_pcs + qty_pcs;
-    await db.run("UPDATE products SET stok_pcs = ?, updated_at = datetime('now', 'localtime') WHERE id = ?", [newStok, product.id]);
-
-    await db.run(`
-      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, ['PRODUCT', product.id, product.nama_produk, 'PACKING_IN', qty_pcs, 'pcs', newStok, batch_no, `Hasil kemas ${qty_pcs} pcs kemasan`]);
-
     const rincianBahan = JSON.stringify(reqs.map(r => ({ roasted_bean_id: r.roasted_bean_id, nama: r.nama, gram: r.butuhGram, persen: r.persen })));
-    await db.run(`
-      INSERT INTO packing_logs (batch_no, tanggal, product_id, qty_pcs, total_gram_digunakan, rincian_bahan, operator, catatan)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `, [batch_no, tanggal, product.id, qty_pcs, totalGram, rincianBahan, operator || 'Operator Roastery', catatan || '']);
+
+    batchOps.push(
+      {
+        sql: "UPDATE products SET stok_pcs = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+        args: [newStok, product.id]
+      },
+      {
+        sql: `INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: ['PRODUCT', product.id, product.nama_produk, 'PACKING_IN', qty_pcs, 'pcs', newStok, batch_no, `Hasil kemas ${qty_pcs} pcs kemasan`]
+      },
+      {
+        sql: `INSERT INTO packing_logs (batch_no, tanggal, product_id, qty_pcs, total_gram_digunakan, rincian_bahan, operator, catatan)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [batch_no, tanggal, product.id, qty_pcs, totalGram, rincianBahan, operator || 'Operator Roastery', catatan || '']
+      }
+    );
+
+    await db.batch(batchOps);
 
     return {
       success: true,

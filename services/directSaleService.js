@@ -39,42 +39,49 @@ export const directSaleService = {
     const hargaSatuanFinal = harga_satuan ? parseFloat(harga_satuan) : product.harga_jual;
     const total_harga = hargaSatuanFinal * qty_pcs;
     const newStok = product.stok_pcs - qty_pcs;
-
-    await db.run("UPDATE products SET stok_pcs = ?, updated_at = datetime('now', 'localtime') WHERE id = ?", [newStok, product.id]);
-
     const invoice_no = `INV-DIR-${Date.now().toString().slice(-8)}`;
 
-    await db.run(`
-      INSERT INTO direct_sales (invoice_no, tanggal, product_id, sku_pos, nama_produk, qty_pcs, harga_satuan, total_harga, nama_customer, metode_bayar, jatuh_tempo, status_bayar, paid_at, kasir, catatan)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      invoice_no,
-      tanggal,
-      product.id,
-      product.sku_pos,
-      product.nama_produk,
-      qty_pcs,
-      hargaSatuanFinal,
-      total_harga,
-      nama_customer || 'Pelanggan Walk-in',
-      metode_bayar,
-      dueDate,
-      status_bayar,
-      paid_at,
-      kasir || 'Kasir Roastery',
-      catatan || ''
+    await db.batch([
+      {
+        sql: "UPDATE products SET stok_pcs = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+        args: [newStok, product.id]
+      },
+      {
+        sql: `INSERT INTO direct_sales (invoice_no, tanggal, product_id, sku_pos, nama_produk, qty_pcs, harga_satuan, total_harga, nama_customer, metode_bayar, jatuh_tempo, status_bayar, paid_at, kasir, catatan)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          invoice_no,
+          tanggal,
+          product.id,
+          product.sku_pos,
+          product.nama_produk,
+          qty_pcs,
+          hargaSatuanFinal,
+          total_harga,
+          nama_customer || 'Pelanggan Walk-in',
+          metode_bayar,
+          dueDate,
+          status_bayar,
+          paid_at,
+          kasir || 'Kasir Roastery',
+          catatan || ''
+        ]
+      },
+      {
+        sql: `INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: ['PRODUCT', product.id, product.nama_produk, 'JUAL_LANGSUNG', -qty_pcs, 'pcs', newStok, invoice_no, `Penjualan ${isPiutang ? 'Piutang' : 'langsung'}: ${nama_customer || 'Walk-in'} (${qty_pcs} pcs)`]
+      }
     ]);
 
-    await db.run(`
-      INSERT INTO stock_mutations (tipe_barang, barang_id, nama_barang, jenis_mutasi, qty_perubahan, satuan, saldo_akhir, referensi_id, keterangan)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, ['PRODUCT', product.id, product.nama_produk, 'JUAL_LANGSUNG', -qty_pcs, 'pcs', newStok, invoice_no, `Penjualan ${isPiutang ? 'Piutang' : 'langsung'}: ${nama_customer || 'Walk-in'} (${qty_pcs} pcs)`]);
-
-    if (isPiutang) {
-      try {
-        await alertService.notifyDueReceivablesEmail();
-      } catch (e) {
-        console.error('Piutang reminder email error:', e.message);
+    if (isPiutang && dueDate) {
+      const limitStr = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+      if (dueDate <= limitStr) {
+        try {
+          await alertService.notifyDueReceivablesEmail();
+        } catch (e) {
+          console.error('Piutang reminder email error:', e.message);
+        }
       }
     }
 
